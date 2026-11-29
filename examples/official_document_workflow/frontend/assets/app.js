@@ -151,6 +151,16 @@ function renderJob(job){
   // progress remain usable without displaying the duplicate raw link dump.
   $('result').textContent=job.summary||job.progress||'處理結果已回傳';
   renderMessages('result-notices','',job.notices);
+  if(Array.isArray(job.calendar_preview?.events)){
+    const preview=element('details'), list=element('ul');
+    preview.append(element('summary',`本次行事曆預覽（${job.calendar_preview.events.length} 筆）`));
+    if(job.calendar_preview.account)preview.append(element('p',`EIP 帳號：${job.calendar_preview.account}`));
+    for(const item of job.calendar_preview.events){
+      const row=item.row||{};
+      list.append(element('li',`${row['Start Date']||''} ${row['Start Time(24hr)']||''} ${row.Subject||''} ${item.reason||''}`.trim()));
+    }
+    preview.append(list);$('result-notices').append(preview);
+  }
   renderMessages('result-warnings','提醒事項',job.warnings);
   renderMessages('result-errors','未完成項目',job.errors);
   $('downloads').replaceChildren();

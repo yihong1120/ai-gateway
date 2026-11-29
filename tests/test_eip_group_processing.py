@@ -698,6 +698,18 @@ class GroupTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(M.CloudExtractionError):
             parse_group(self.pipe,  data, sources)
 
+    def test_group_can_export_with_only_verified_search_terms_from_its_own_subject(self):
+        data = payload()
+        data['events'] = []
+        data['document']['filename_subject'] = '提送評估報告'
+        for proposed, expected in ((None, ()), ('古坑交流道', ()), ([123, '提送評估報告', '古坑交流道'], ('古坑交流道',))):
+            with self.subTest(proposed=proposed):
+                data['document']['filename_keywords'] = proposed
+                _, document, _, _, _ = parse_group(self.pipe, data, self.sources)
+                self.assertEqual(document.filename_keywords, expected)
+                self.assertEqual(document.filename_subject, ''.join(expected))
+                self.assertEqual(document.subject, data['document']['evidence']['subject'])
+
     def test_verified_subject_quote_is_not_trimmed_by_keyword(self):
         data = payload(('S1',))
         old_subject = data['document']['subject']

@@ -268,6 +268,71 @@ class CalendarToolTests(unittest.IsolatedAsyncioTestCase, Fixture):
         self.assertNotIn('id', result['events'][0])
         self.assertEqual(source(ctx, result['events'][0]['handle'], 'calendar_event')['id'], row()[2])
 
+    async def test_large_calendar_query_pages_preserve_every_event_in_one_snapshot(self):
+        sample_rows = []
+        for number in range(167):
+            sample = row()
+            sample[2] = f'2026-09-01 10:00:00;{number + 1000}'
+            sample[6] = js_escape(f'測試會議 {number:03d}：' + '議程與附件的檢查說明' * 5)
+            sample_rows.append(sample)
+        dates = {'start': '2026-09-01', 'end': '2026-09-30'}
+        original_events = occurrences(sample_rows, dates['start'], dates['end'])
+        read = AsyncMock(return_value=original_events)
+
+        @asynccontextmanager
+        async def session(*_args, **_kwargs):
+            yield SimpleNamespace(read=read)
+
+        ctx = self.ctx()
+        with (
+            patch('company_agent.services.eip.client.binding', new=AsyncMock()),
+            patch('examples.official_document_workflow.infrastructure.eip.sessions.manual_session', session),
+        ):
+            first = await query(ctx, 'eip_calendar_query', CalendarQuery(**dates), 'calendar-first')
+            self.assertEqual(await query(ctx, 'eip_calendar_query', CalendarQuery(**dates), 'calendar-first'), first)
+            self.assertTrue(first['next_page_handle'])
+            continuation = CalendarQuery(**dates, page_handle=first['next_page_handle'])
+            for other in (
+                Context('bob', self.job, self.config, self.store),
+                Context('alice', self.store.job('alice'), self.config, self.store),
+                Context('alice', self.job, self.config.model_copy(update={'eip_binding_revision': 'new'}), self.store),
+            ):
+                with self.assertRaises(ValueError):
+                    await query(other, 'eip_calendar_query', continuation, 'calendar-other')
+            with self.assertRaises(ValueError):
+                await query(
+                    ctx, 'eip_calendar_query',
+                    CalendarQuery(start=dates['start'], end='2026-09-29', page_handle=first['next_page_handle']),
+                    'calendar-other-window',
+                )
+
+            page = first
+            event_ids = []
+            seen_page_handles = set()
+            for page_number in range(1, len(original_events) + 1):
+                self.assertEqual(page['count'], len(page['events']))
+                self.assertGreater(page['count'], 0)
+                self.assertEqual(page['total_count'], len(original_events))
+                self.assertLessEqual(len(json.dumps(page, ensure_ascii=False)), 18_000)
+                for item in page['events']:
+                    self.assertNotIn('id', item)
+                    event_ids.append(source(ctx, item['handle'], 'calendar_event')['id'])
+                next_handle = page['next_page_handle']
+                if next_handle is None:
+                    break
+                self.assertNotIn(next_handle, seen_page_handles)
+                seen_page_handles.add(next_handle)
+                next_args = CalendarQuery(**dates, page_handle=next_handle)
+                page = await query(
+                    ctx, 'eip_calendar_query', next_args, f'calendar-page-{page_number + 1}',
+                )
+                if page_number == 1:
+                    self.assertEqual(await query(ctx, 'eip_calendar_query', next_args, 'calendar-page-replay'), page)
+            else:
+                self.fail('Calendar pagination did not terminate.')
+        self.assertEqual(event_ids, [event['id'] for event in original_events])
+        read.assert_awaited_once_with('calendar', dates['start'], dates['end'])
+
     async def test_detail_uses_owned_list_handle_and_reuses_result_across_call_ids(self):
         read = AsyncMock(side_effect=[occurrences([row()], '2026-09-01', '2026-09-30'), detail_rows()])
         @asynccontextmanager

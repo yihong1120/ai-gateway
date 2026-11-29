@@ -47,7 +47,13 @@ def parse_group_document(pipe,  payload: GroupAnalysis, sources, *, document_sou
     # Same bounded presentation normalization on both the claimed
     # metadata and its source evidence. Do not rewrite letters/numbers
     # or replace literal source validation with semantic similarity.
-    display_data = {k: metadata_text(pipe, v) for k, v in data.items() if k != 'evidence'}
+    display_data = {k: metadata_text(pipe, v) for k, v in data.items() if k not in ('evidence', 'filename_keywords')}
+    if 'filename_keywords' in data:
+        raw_terms = data['filename_keywords']
+        display_data['filename_keywords'] = (
+            [metadata_text(pipe, term) if isinstance(term, str) else term for term in raw_terms]
+            if isinstance(raw_terms, list) else []
+        )
     if data.get('evidence') is not None:
         display_data['evidence'] = {}
         for key, value in data['evidence'].items():

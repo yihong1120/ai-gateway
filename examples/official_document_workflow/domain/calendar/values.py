@@ -350,9 +350,8 @@ class CalendarValues:
         """Return a calendar title without losing meaningful punctuation.
 
         This accepts either the optional CSV-only semantic title or the
-        source-faithful document subject.  It deliberately cannot influence
-        filenames or DOCX content, which use ``OfficialDocument.subject``
-        directly before any CSV rows are created.
+        source-faithful document subject. The filename summary is used only
+        when rendering filenames.
         """
         if not isinstance(value, str):
             return ''

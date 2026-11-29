@@ -57,6 +57,10 @@ class EIPProcess(Strict):
 class CalendarQuery(Strict):
     start: str = Field(description='台北日期 YYYY-MM-DD，含當日')
     end: str = Field(description='台北日期 YYYY-MM-DD，含當日；最多 93 天')
+    page_handle: str | None = Field(
+        default=None, pattern=r'^[a-f0-9]{32}$',
+        description='續頁時填前頁回傳的 next_page_handle，起訖日保持相同；首頁省略。',
+    )
 
     @model_validator(mode='after')
     def window(self):

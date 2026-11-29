@@ -13,6 +13,10 @@ from examples.official_document_workflow.infrastructure.eip import calendar_read
 from examples.shared.runtime.io import run_sync
 
 
+MAX_RESULT_CHARACTERS = 18_000
+PLACEHOLDER_HANDLE = '0' * 32
+
+
 def source(ctx, handle, kind):
     with ctx.store.db() as connection:
         row = connection.execute(
@@ -141,41 +145,91 @@ async def query(ctx, name, args, call_id):
     event = await run_sync(source, ctx, args.handle, 'calendar_event') if name == 'eip_calendar_detail' else None
     if event is not None:
         call_id = 'eip_calendar_detail:' + args.handle
+    page = None
+    if name == 'eip_calendar_query' and args.page_handle is not None:
+        page = await run_sync(source, ctx, args.page_handle, 'calendar_page')
+        if page['window'] != [args.start, args.end]:
+            raise ValueError('EIP 行事曆續頁須沿用同一個起訖日期。')
+        call_id = 'eip_calendar_page:' + args.page_handle
     cached = await run_sync(
         ctx.store.begin_tool,
         ctx.owner,
         ctx.job,
         call_id,
         name,
-        args.model_dump(),
+        args.model_dump(exclude_none=name == 'eip_calendar_query'),
         limit_names={'eip_query', 'eip_attachments', 'eip_calendar_query', 'eip_calendar_detail'},
         limit=24,
     )
     if cached is not None:
         return cached
+    if name == 'eip_calendar_query':
+        output = await calendar_page(ctx, state, db, args, page)
+    else:
+        output = await read_query(ctx, state, db, name, args, event)
+    await binding(ctx)
+    if len(json.dumps(output, ensure_ascii=False)) > MAX_RESULT_CHARACTERS:
+        raise ValueError('EIP 結果過大，未截斷宣稱完整。')
+    await run_sync(ctx.store.finish_tool, ctx.owner, ctx.job, call_id, output)
+    return output
+
+
+async def calendar_page(ctx, state, db, args, page):
+    window = [args.start, args.end]
+    offset = 0
+    snapshot = None
+    if page is None:
+        async with _sessions_imports.manual_session(ctx.owner, state, db) as current:
+            rows = await current.read('calendar', *window)
+    else:
+        snapshot, offset = page['snapshot'], page['offset']
+        rows = (await run_sync(source, ctx, snapshot, 'calendar_snapshot'))['rows']
+
+    output = {
+        'source': 'eip_calendar',
+        'events': [],
+        'count': 0,
+        'total_count': len(rows),
+        'next_page_handle': PLACEHOLDER_HANDLE,
+        'scope': {
+            'start': args.start,
+            'end': args.end,
+            'visibility': 'personal_and_shared',
+            'timezone': 'Asia/Taipei',
+        },
+        'notice': '行事曆清單，尚未讀取詳情或附件。用單筆 handle 查詳情；有 next_page_handle 可續讀，未讀完時不可宣稱已檢視全部。重複／跨日事項可能分日列出。未新增或修改行程。',
+    }
+    # Reserve space for the longest per-page count, 32-character handles and
+    # the same separators used by the final JSON encoder.
+    size = len(json.dumps({**output, 'count': len(rows)}, ensure_ascii=False))
+    for row in rows[offset:]:
+        event = {key: value for key, value in row.items() if key != 'id'}
+        event['handle'] = PLACEHOLDER_HANDLE
+        candidate_size = len(json.dumps(event, ensure_ascii=False)) + (2 if output['events'] else 0)
+        if size + candidate_size > MAX_RESULT_CHARACTERS:
+            break
+        event['handle'] = await run_sync(remember, ctx, {**row, 'kind': 'calendar_event'})
+        output['events'].append(event)
+        size += candidate_size
+    count = len(output['events'])
+    output['count'] = count
+    output['next_page_handle'] = None
+    if offset + count < len(rows):
+        if not count:
+            raise ValueError('單筆 EIP 行程超過結果大小上限。')
+        if snapshot is None:
+            snapshot = await run_sync(remember, ctx, {'kind': 'calendar_snapshot', 'rows': rows})
+        output['next_page_handle'] = await run_sync(
+            remember, ctx, {
+                'kind': 'calendar_page', 'window': window, 'snapshot': snapshot, 'offset': offset + count,
+            },
+        )
+    return output
+
+
+async def read_query(ctx, state, db, name, args, event):
     async with _sessions_imports.manual_session(ctx.owner, state, db) as current:
-        if name == 'eip_calendar_query':
-            rows = await current.read('calendar', args.start, args.end)
-            events = [
-                {
-                    **{k: v for k, v in row.items() if k != 'id'},
-                    'handle': await run_sync(remember, ctx, {**row, 'kind': 'calendar_event'}),
-                }
-                for row in rows
-            ]
-            output = {
-                'source': 'eip_calendar',
-                'events': events,
-                'count': len(rows),
-                'scope': {
-                    'start': args.start,
-                    'end': args.end,
-                    'visibility': 'personal_and_shared',
-                    'timezone': 'Asia/Taipei',
-                },
-                'notice': '行事曆清單，尚未讀取詳細內容或附件。需要單筆詳細內容時，用該筆 handle 呼叫 eip_calendar_detail；不可據清單宣稱沒有內文或附件。日期為該次行程顯示日；重複／跨日事項可能分日列出。未新增或修改行程。',
-            }
-        elif name == 'eip_calendar_detail':
+        if name == 'eip_calendar_detail':
             detail = calendar_read.detail(await current.read('calendar_detail', event['id']), event['id'])
             output = {
                 'source': 'eip_calendar_detail',
@@ -236,10 +290,6 @@ async def query(ctx, name, args, call_id):
                 'workspace': '/agents',
                 'notice': '只列附件，尚未分析。查內容用 eip_read_attachment；明確要求產製 PDF/Word/CSV 才用 eip_process_attachments。可能更新 EIP 閱讀紀錄。',
             }
-    await binding(ctx)
-    if len(json.dumps(output, ensure_ascii=False)) > 18000:
-        raise ValueError('EIP 結果過大，未截斷宣稱完整。')
-    await run_sync(ctx.store.finish_tool, ctx.owner, ctx.job, call_id, output)
     return output
 
 

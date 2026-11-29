@@ -10,9 +10,8 @@ import httpx
 
 from examples.official_document_workflow.application.prompts import INSTRUCTION_PLANNER_PROMPT
 from examples.official_document_workflow.application.prompts import PENDING_REMINDER_RESOLUTION_PROMPT
-from examples.official_document_workflow.domain.calendar.contracts import (
-    SINGLE_ANALYSIS_SCHEMA,
-)
+from examples.official_document_workflow.domain.calendar.contracts import model_request_schema
+from examples.official_document_workflow.domain.calendar.contracts import SINGLE_ANALYSIS_SCHEMA
 from examples.official_document_workflow.domain.documents import CloudDocumentExtraction
 from examples.official_document_workflow.domain.documents import CloudExtractionError
 from examples.official_document_workflow.domain.documents import CloudRateLimited
@@ -26,7 +25,6 @@ from examples.shared.runtime.concurrency import model_request
 from examples.shared.runtime.modules import ModuleReference
 from examples.shared.runtime.usage import request_metadata
 
-_workflow_contracts = ModuleReference('examples.official_document_workflow.domain.calendar.contracts')
 _workflow_components = ModuleReference('examples.official_document_workflow.services.components')
 
 logger = logging.getLogger(__name__)
@@ -248,10 +246,8 @@ class ModelTransport(ConfiguredService):
         """
         model = self.valves.cloud_ocr_text_model
         try:
-            require_tentative_schedule_decision = _workflow_contracts.attribute('require_tentative_schedule_decision')
-
             if schema is not None:
-                schema = require_tentative_schedule_decision(schema)
+                schema = model_request_schema(schema)
             base_url, api_key = self._official_document_litellm_connection()
             request_body = {
                 'model': model,

@@ -6,9 +6,8 @@ import re
 from typing import Any
 from typing import Literal
 
-from examples.official_document_workflow.application.prompts import (
-    TENTATIVE_SCHEDULE_PROMPT,
-)
+from examples.official_document_workflow.application.prompts import FILENAME_SUBJECT_PROMPT
+from examples.official_document_workflow.application.prompts import TENTATIVE_SCHEDULE_PROMPT
 from examples.official_document_workflow.domain.calendar.csv_schema import (
     CALENDAR_HEADERS,
 )
@@ -16,6 +15,11 @@ from examples.official_document_workflow.domain.calendar.values import CalendarV
 from examples.official_document_workflow.domain.documents import CALENDAR_PROJECT_CATEGORIES
 from examples.official_document_workflow.domain.documents import CJK_INLINE_SPACE
 from examples.official_document_workflow.domain.documents import CloudExtractionError
+from examples.official_document_workflow.domain.documents import FILENAME_CODE_CHARACTER
+from examples.official_document_workflow.domain.documents import FILENAME_KEYWORD_LIMIT
+from examples.official_document_workflow.domain.documents import filename_keyword_pattern
+from examples.official_document_workflow.domain.documents import FILENAME_SUBJECT_THRESHOLD
+from examples.official_document_workflow.domain.documents import FILENAME_SUMMARY_MAX_CHARACTERS
 from examples.official_document_workflow.domain.documents import OfficialDocument
 from examples.official_document_workflow.domain.documents import WHITESPACE
 from examples.official_document_workflow.infrastructure.eip.calendar_csv import (
@@ -44,8 +48,9 @@ class DocumentValues(CalendarValues):
             '嚴格使用此結構：'
             '{"document":{"issued_date":"YYYY-MM-DD",'
             '"reference_number":"發文字號原文或 null",'
-            '"subject":"供 PDF/DOCX 改名使用、必須逐字保留的正式標題或核心事項原文；無法確認時 null",'
-            '"filename_subject":"可獨立閱讀、逐字取自正式 subject 的較短核心片語；不可摘要、改寫、混入期限或禮貌結尾；無法確認時 null",'
+            '"subject":"必須逐字保留的完整正式標題或核心事項原文；無法確認時 null",'
+            '"filename_subject":"只供檔名使用的長主旨摘要或 null",'
+            '"filename_keywords":[],'
             '"calendar_subject":"不論有無正式主旨，依事件內容生成專案簡稱＋具體行動的精簡事項名稱，建議15至50字；無事件則 null",'
             '"recipient":"受文者原文或 null","handler_name":"承辦人或 null",'
             '"handling_unit":"承辦單位或 null","contact_phone":"聯絡電話或 null",'
@@ -55,8 +60,7 @@ class DocumentValues(CalendarValues):
             '"value":"CSV 說明內容","evidence":["按來源順序的逐字證據片段"]},"evidence":{'
             '"issued_date":"來源中可逐字找到的發文日期片段",'
             '"reference_number":"來源中可逐字找到的發文字號片段",'
-            '"subject":"來源中可逐字找到的正式標題或核心事項片段",'
-            '"filename_subject":"來源中可逐字找到的 filename_subject 片段或 null",'
+            '"subject":"來源中完整正式標題或核心事項的逐字引文",'
             '"calendar_subject":"直接支撐 CSV 語意標題的來源片段或 null",'
             '"recipient":"來源中可逐字找到的受文者片段或 null",'
             '"handler_name":"來源中可逐字找到的承辦人片段或 null",'
@@ -76,17 +80,15 @@ class DocumentValues(CalendarValues):
             '"completed":{"value":"0、1或 null","evidence":"來源中可逐字找到的判斷依據或 null"},'
             '"responsible_party":"責任單位或未載明","evidence":"來源中可逐字找到的期限原文"}]}。'
             '禁止輸出完整逐頁轉寫、OCR 逐行抄錄、evidence_bundle 或與上述欄位無關的內容。'
-            '除 issued_date 的西元格式、calendar_subject 和 calendar_description.mode=generated 的 value 外，每個非 null document 值'
-            '與其 evidence 都必須能從來源文字逐字找到；不要捏造、改寫、翻譯或將分散欄位拼接。issued_date 使用'
-            '西元 YYYY-MM-DD，其他文件欄位保留來源原文。正式 subject 保留完整原文；filename_subject 只供檔名，'
-            '必須是正式 subject 內可獨立閱讀的連續原文片語，絕不可由不同位置拼接。'
-            '正式標題與核心事項是原文抄錄，不是檔名清理或語意摘要。subject、filename_subject 及其 evidence '
-            '必須逐字複製所選連續原文，保留其中所有標點，尤其工程名稱的「」、『』、括號、加號及連接符號；'
+            '除 issued_date 的西元格式、filename_subject、calendar_subject 和 calendar_description.mode=generated 的 value 外，'
+            '每個非 null document 文字及每個搜尋詞都必須能從來源文字逐字找到；所有 evidence 均須逐字引用。issued_date 使用'
+            '西元 YYYY-MM-DD。正式 subject 及其 evidence 必須逐字複製完整連續原文，'
+            '保留其中所有標點，尤其工程名稱的「」、『』、括號、加號及連接符號；'
             '即使去除引號後意思相同也不合格。不可為了檔名刪除引號，檔名合法化由後端處理。'
             '例如來源是『事項：「甲工程」現場會勘』，subject 應為『「甲工程」現場會勘』，'
             '不能寫成『甲工程現場會勘』；evidence 同樣需含來源中的引號。'
             '無主旨欄的通知單，從其核心事項欄選取完整連續原文，不把文件抬頭與事項拼接。'
-            '輸出前逐項將 subject、filename_subject 和 evidence 對照輸入，確定包含原有標點；'
+            f'{FILENAME_SUBJECT_PROMPT}'
             'calendar_subject 可摘要，但其 evidence 必須另行逐字抄錄，不可把摘要當作 evidence。'
             'calendar_description 是 CSV Description 的唯一來源，必須非空。先依整份文件的版面與公文語意判斷是否存在'
             '正式、獨立的說明／理由正文區塊。文件只要有標示「說明」的非空正文，即必須選 mode=verbatim，'
@@ -208,7 +210,7 @@ class DocumentValues(CalendarValues):
                 verbatim=verbatim,
                 require_value_in_source=require_value_in_source,
             )
-            return value or ('' if field in {'filename_subject', 'calendar_subject'} else '未載明')
+            return value or ('' if field == 'calendar_subject' else '未載明')
 
         # EIP grouped processing validates CSV separately so a CSV failure
         # cannot discard otherwise valid physical PDF/DOCX exports.
@@ -220,7 +222,23 @@ class DocumentValues(CalendarValues):
             )
             if cls.normalise_text(explanation or generated_description) == cls.normalise_text(subject):
                 raise CloudExtractionError('cloud calendar description duplicates the subject')
-        filename_subject = optional('filename_subject', 600)
+        filename_subject = None
+        filename_keywords = ()
+        if len(subject) > FILENAME_SUBJECT_THRESHOLD:
+            # Current summaries use the verified subject. Older responses with
+            # a separate quotation must still pass their original evidence check.
+            filename_evidence = {'filename_subject': evidence.get('filename_subject', subject)}
+            filename_subject = cls._cloud_document_field(
+                document_payload, filename_evidence, 'filename_subject', subject,
+                maximum_characters=FILENAME_SUMMARY_MAX_CHARACTERS,
+                required=False, require_value_in_source=False,
+            )
+            if filename_subject and not any(char.isalnum() for char in filename_subject):
+                filename_subject = None
+            if 'filename_keywords' in document_payload:
+                filename_subject, filename_keywords = cls._verified_filename_title(
+                    filename_subject or '', document_payload['filename_keywords'], subject,
+                )
         calendar_subject = optional(
             'calendar_subject',
             1_200,
@@ -239,11 +257,58 @@ class DocumentValues(CalendarValues):
             contact_email=optional('contact_email', 200),
             sender_address=optional('sender_address', 400),
             primary_recipients=optional('primary_recipients', 800),
-            filename_subject=filename_subject,
+            filename_subject=filename_subject or '',
+            filename_keywords=filename_keywords,
             explanation=explanation,
             generated_description=generated_description,
             calendar_subject=calendar_subject,
         )
+
+    @classmethod
+    def _verified_filename_title(cls, summary: str, raw_terms: Any, subject: str) -> tuple[str, tuple[str, ...]]:
+        terms: dict[str, re.Pattern[str]] = {}
+        if not isinstance(raw_terms, list):
+            raw_terms = []
+        for raw in raw_terms[:FILENAME_KEYWORD_LIMIT]:
+            term = cls._cloud_scalar_text(raw, maximum_characters=FILENAME_SUMMARY_MAX_CHARACTERS)
+            if term and any(char.isalnum() for char in term):
+                pattern = filename_keyword_pattern(term)
+                if pattern.search(subject):
+                    terms[term] = pattern
+
+        if not terms:
+            verified = summary and filename_keyword_pattern(summary).search(subject)
+            return (summary if verified else ''), ()
+
+        # Up to four ranked terms yield at most 16 subsets. A longer phrase
+        # may already contain another term, so prefer the shortest title
+        # covering the same priorities when reconstructing the filename.
+        candidates = ['']
+        for term, pattern in terms.items():
+            for title in tuple(candidates):
+                if pattern.search(title):
+                    continue
+                touches_code = FILENAME_CODE_CHARACTER.fullmatch(
+                    title[-1:],
+                ) and FILENAME_CODE_CHARACTER.fullmatch(term[0])
+                separator = ' ' if touches_code else ''
+                candidate = title + separator + term
+                if len(candidate) <= FILENAME_SUMMARY_MAX_CHARACTERS:
+                    candidates.append(candidate)
+
+        # Accept the model's preferred reading order only when the entire
+        # title is made of verified phrases. A matching material code alone
+        # does not justify an added project name, strength or decision.
+        phrase = '(?:' + '|'.join(pattern.pattern for pattern in terms.values()) + ')'
+        if summary and re.fullmatch(rf'{phrase}(?:[ 、]?{phrase}){{0,{len(terms) - 1}}}', summary):
+            candidates.append(summary)
+
+        def rank(title: str):
+            coverage = tuple(bool(pattern.search(title)) for pattern in terms.values())
+            return coverage, title == summary, -len(title)
+
+        best = max(candidates, key=rank)
+        return best, tuple(terms)
 
     @classmethod
     def _cloud_calendar_description_from_payload(
@@ -322,8 +387,8 @@ class DocumentValues(CalendarValues):
         This deliberately performs no local semantic interpretation: it checks
         data shape, bounded length, and whether the model's literal evidence
         occurs in the returned document transcript.  Callers normally also
-        require the claimed source value to occur verbatim; only CSV-only
-        generated fields explicitly opt out after supplying literal evidence.
+        require the claimed source value to occur verbatim; generated fields
+        explicitly opt out after supplying literal evidence.
         """
         raw_value = document_payload.get(field)
         value = (

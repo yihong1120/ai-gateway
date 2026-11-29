@@ -26,6 +26,20 @@ logger = logging.getLogger(__name__)
 
 INVALID_FILENAME_CHARS = re.compile(r'[\x00-\x1f<>:"/\\|?*\x7f]+')
 
+FILENAME_SUBJECT_THRESHOLD = 32
+FILENAME_SUMMARY_MAX_CHARACTERS = 24
+FILENAME_KEYWORD_LIMIT = 4
+FILENAME_CODE_CHARACTER = re.compile(r'[A-Za-z0-9⁰¹²³⁴-⁹₀-₉]')
+
+
+def filename_keyword_pattern(term: str) -> re.Pattern[str]:
+    """Match whole codes and specifications, including exponents in units like cm²."""
+    component = FILENAME_CODE_CHARACTER.pattern
+    connector = r'[./／+]'
+    left = rf'(?<!{component})(?<![_-])(?<!{component}{connector})' if FILENAME_CODE_CHARACTER.fullmatch(term[0]) else ''
+    right = rf'(?!{component}|[_-]|{connector}{component})' if FILENAME_CODE_CHARACTER.fullmatch(term[-1]) else ''
+    return re.compile(left + re.escape(term) + right)
+
 
 WHITESPACE = re.compile(r'\s+')
 
@@ -109,8 +123,7 @@ class DocumentDate:
 class OfficialDocument:
     issued: DocumentDate
     reference_number: str
-    # Source-faithful title used by the renamed PDF, DOCX, metadata, and the
-    # visible document summary.  It is never filled from CSV-only synthesis.
+    # Full, source-verified title of the document.
     subject: str
     recipient: str
     extraction_source: str
@@ -120,15 +133,15 @@ class OfficialDocument:
     contact_email: str = '未載明'
     sender_address: str = '未載明'
     primary_recipients: str = '未載明'
-    # An optional source-faithful, self-contained phrase selected by the one
-    # cloud extraction for filesystem-length-constrained output names.  It
-    # never alters the formal subject displayed in the response or CSV.
+    # Optional short title generated from the verified subject for filenames.
     filename_subject: str = ''
     explanation: str = ''
     generated_description: str = ''
     # A cloud-generated, evidence-backed semantic title is deliberately a
     # calendar-only value.  It cannot alter the document files or names.
     calendar_subject: str = ''
+    # Ordered search terms quoted from this letter's verified subject.
+    filename_keywords: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

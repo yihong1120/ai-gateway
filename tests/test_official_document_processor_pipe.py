@@ -15,6 +15,7 @@ import json
 import sys
 import types
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from threading import Event
 from unittest.mock import AsyncMock
@@ -125,6 +126,7 @@ CloudExtractionError = PIPE_MODULE.CloudExtractionError
 
 REFERENCE = '南新工單一字第1153022027號'
 SUBJECT = '檢送「代辦國道3號古坑交流道平面側車道工程出流管制計畫書」施工督導查核紀錄表1份，請查照。'
+FILENAME_SUBJECT = '古坑交流道側車道工程出流管制計畫施工督導查核紀錄'
 DEADLINE_EVIDENCE = '於115年9月10日前提送評估報告予本段續辦。'
 SOURCE = f'''<page index="1">
 交通部公路局南區公路新建工程分局第一工務段 函
@@ -165,12 +167,10 @@ def _deadline(*, timed: bool = False) -> Deadline:
 
 def _valid_payload() -> dict[str, object]:
     explanation = '一、請晉國工程顧問有限公司重新通盤檢討穿越水路或截流溝，並於115年9月10日前提送評估報告予本段續辦。'
-    filename_subject = '檢送「代辦國道3號古坑交流道平面側車道工程出流管制計畫書」施工督導查核紀錄表1份'
     evidence = {
         'issued_date': '發文日期：中華民國115年8月13日',
         'reference_number': REFERENCE,
         'subject': SUBJECT,
-        'filename_subject': filename_subject,
         'recipient': '受文者：長達營造工程有限公司',
         'handler_name': '承辦人：鍾羽雯',
         'handling_unit': '承辦單位：交通部公路局南區公路新建工程分局第一工務段',
@@ -181,7 +181,7 @@ def _valid_payload() -> dict[str, object]:
     return {
         'document': {
             'issued_date': '2026-08-13', 'reference_number': REFERENCE,
-            'subject': SUBJECT, 'filename_subject': filename_subject, 'calendar_subject': None,
+            'subject': SUBJECT, 'filename_subject': FILENAME_SUBJECT, 'calendar_subject': None,
             'recipient': '長達營造工程有限公司', 'handler_name': '鍾羽雯',
             'handling_unit': '交通部公路局南區公路新建工程分局第一工務段',
             'contact_phone': None, 'contact_email': None, 'sender_address': None,
@@ -349,6 +349,150 @@ class CloudValidationTests(unittest.TestCase):
         self.assertEqual(result.document.generated_description, '')
         self.assertEqual(len(result.deadlines), 1)
         self.assertEqual(result.deadlines[0].date.gregorian, '2026/09/10')
+
+    def test_long_subject_uses_evidenced_paraphrase_only_for_document_filenames(self) -> None:
+        result = self.pipe._parse_cloud_ocr_text_payload(_valid_payload(), 'model', self.source)
+        self.assertEqual(len(FILENAME_SUBJECT), 24)
+        self.assertNotIn(FILENAME_SUBJECT, SUBJECT)
+        self.assertEqual(result.document.subject, SUBJECT)
+        stem = f'1150813_{REFERENCE}_{FILENAME_SUBJECT}'
+        self.assertEqual(self.pipe.pdf_filename(result.document), stem + '.pdf')
+        self.assertEqual(self.pipe._docx_filename(result.document), stem + '.docx')
+        self.assertEqual(self.pipe._csv_filename(result.document), f'1150813_{REFERENCE}.csv')
+        rows = self.pipe._calendar_rows(owner_name='測試', document=result.document, deadlines=result.deadlines)
+        self.assertEqual(rows[0]['Subject'], SUBJECT)
+
+    def test_legacy_title_quote_within_the_formal_subject_is_still_accepted(self) -> None:
+        payload = _valid_payload()
+        payload['document']['evidence']['filename_subject'] = SUBJECT
+        result = self.pipe._parse_cloud_ocr_text_payload(payload, 'model', self.source)
+        self.assertEqual(result.document.filename_subject, FILENAME_SUBJECT)
+
+    def test_filename_keywords_use_whole_phrases_from_this_letters_subject(self) -> None:
+        subject = (
+            '檢送「北港橋拓寬工程」280Kgf/cm2混凝土試驗報告，材料編號MAT-02與MAT-WB-231008-00019，'
+            '報告編號DM-26-06189，本次尚未核定。'
+        )
+        for summary, proposed, kept, expected_title in (
+            (
+                '北港橋混凝土試驗報告', ['MAT-02', '280Kgf/cm2', '混凝土試驗報告'],
+                ('MAT-02', '280Kgf/cm2', '混凝土試驗報告'), 'MAT-02 280Kgf/cm2混凝土試驗報告',
+            ),
+            (
+                '青山隧道核定', ['青山隧道', 'DM-26-0618', 'MAT-02', '尚未核定'],
+                ('MAT-02', '尚未核定'), 'MAT-02尚未核定',
+            ),
+            (
+                subject, ['MAT-02', 'MAT-02', '280Kgf/cm2', '尚未核定'],
+                ('MAT-02', '280Kgf/cm2', '尚未核定'), 'MAT-02 280Kgf/cm2尚未核定',
+            ),
+            (
+                '混凝土試驗報告、MAT-02', ['MAT-02', '混凝土試驗報告'],
+                ('MAT-02', '混凝土試驗報告'), '混凝土試驗報告、MAT-02',
+            ),
+            (
+                'MAT-02 MAT-WB-231008', ['MAT-02', 'MAT-WB-231008-00019', '混凝土試驗報告'],
+                ('MAT-02', 'MAT-WB-231008-00019', '混凝土試驗報告'), 'MAT-02混凝土試驗報告',
+            ),
+            ('北港橋MAT-02已核定', ['MAT-02'], ('MAT-02',), 'MAT-02'),
+            ('DM-26-06189 MAT-02', ['MAT-02'], ('MAT-02',), 'MAT-02'),
+            ('MAT-02混凝土420Kgf/cm2', ['MAT-02', '混凝土'], ('MAT-02', '混凝土'), 'MAT-02混凝土'),
+            (
+                '混凝土試驗報告', ['280Kgf', 'cm2', '混凝土試驗報告'], ('混凝土試驗報告',), '混凝土試驗報告',
+            ),
+            ('僅出現在其他文件', [], (), ''),
+            ('MAT-0', [], (), ''),
+            ('混凝土試驗報告', ['附件專用詞'], (), '混凝土試驗報告'),
+        ):
+            with self.subTest(summary=summary, proposed=proposed):
+                payload = _valid_payload()
+                payload['document'].update(subject=subject, filename_subject=summary, filename_keywords=proposed)
+                payload['document']['evidence']['subject'] = subject
+                # Even a phrase elsewhere in this upload is insufficient.
+                payload['events'] = []
+                source = CloudSemanticSource(
+                    text=SOURCE.replace(SUBJECT, subject) + '\n附錄：青山隧道 附件專用詞',
+                    kind='native_pdf_text',
+                )
+                result = self.pipe._parse_cloud_ocr_text_payload(payload, 'model', source)
+                self.assertEqual(result.document.subject, subject)
+                self.assertEqual(result.document.filename_keywords, kept)
+                self.assertEqual(result.document.filename_subject, expected_title)
+                self.assertLessEqual(len(result.document.filename_subject), 24)
+                self.assertEqual(
+                    Path(self.pipe.pdf_filename(result.document)).stem,
+                    Path(self.pipe._docx_filename(result.document)).stem,
+                )
+
+    def test_filename_keeps_the_space_and_square_exponent_in_a_strength_specification(self) -> None:
+        subject = '函送本次材料編號MAT-01、配比採用280 Kgf/cm²混凝土之試驗報告，請依各項試驗結果辦理後續作業。'
+        specification = '280 Kgf/cm²'
+        payload = _valid_payload()
+        payload['events'] = []
+        payload['document'].update(
+            subject=subject, filename_subject='280 Kgf/cm混凝土',
+            filename_keywords=['280 Kgf/cm', specification, 'MAT-01', '混凝土'],
+        )
+        payload['document']['evidence']['subject'] = subject
+        source = CloudSemanticSource(text=SOURCE.replace(SUBJECT, subject), kind='native_pdf_text')
+        document = self.pipe._parse_cloud_ocr_text_payload(payload, 'model', source).document
+        self.assertEqual(document.filename_keywords, (specification, 'MAT-01', '混凝土'))
+        self.assertEqual(document.filename_subject, specification + ' MAT-01混凝土')
+        self.assertEqual(self.pipe.pdf_filename(document), f'1150813_{REFERENCE}_280 Kgf／cm² MAT-01混凝土.pdf')
+
+    def test_administrative_filename_can_use_a_quoted_short_title_without_keywords(self) -> None:
+        subject = '檢送本年度教育訓練委員會第一次會議紀錄，請各單位依會議決議辦理並於期限內回復。'
+        summary = '教育訓練委員會第一次會議紀錄'
+        payload = _valid_payload()
+        payload['events'] = []
+        payload['document'].update(subject=subject, filename_subject=summary, filename_keywords=[])
+        payload['document']['evidence']['subject'] = subject
+        source = CloudSemanticSource(text=SOURCE.replace(SUBJECT, subject), kind='native_pdf_text')
+        result = self.pipe._parse_cloud_ocr_text_payload(payload, 'model', source)
+        self.assertEqual(result.document.filename_keywords, ())
+        self.assertEqual(self.pipe.pdf_filename(result.document), f'1150813_{REFERENCE}_{summary}.pdf')
+
+    def test_keywords_do_not_change_a_32_character_formal_subject(self) -> None:
+        subject = '混凝土試驗報告' + '甲' * 25
+        self.assertEqual(len(subject), 32)
+        payload = _valid_payload()
+        payload['document'].update(subject=subject, filename_subject='試驗報告', filename_keywords=['混凝土'])
+        payload['document']['evidence']['subject'] = subject
+        source = CloudSemanticSource(text=SOURCE + '\n' + subject, kind='native_pdf_text')
+        document = self.pipe._parse_cloud_ocr_text_payload(payload, 'model', source).document
+        self.assertEqual(document.filename_keywords, ())
+        self.assertEqual(document.filename_subject, '')
+        self.assertEqual(self.pipe.pdf_filename(document), f'1150813_{REFERENCE}_{subject}.pdf')
+
+    def test_filename_summary_cannot_replace_verified_main_document_fields(self) -> None:
+        for field in ('subject', 'reference_number', 'issued_date'):
+            with self.subTest(field=field):
+                payload = _valid_payload()
+                payload['document']['evidence'][field] = '引用不在本件公文內'
+                with self.assertRaisesRegex(CloudExtractionError, f'{field} lacks source evidence'):
+                    self.pipe._parse_cloud_ocr_text_payload(payload, 'model', self.source)
+
+    def test_unusable_summary_falls_back_to_a_bounded_formal_subject(self) -> None:
+        for summary, legacy_evidence in (
+            (None, {}),
+            (FILENAME_SUBJECT, {'filename_subject': None}),
+            (FILENAME_SUBJECT, {'filename_subject': DEADLINE_EVIDENCE}),
+            (FILENAME_SUBJECT + '表', {}),
+            (FILENAME_SUBJECT + '表', {'filename_subject': SUBJECT}),
+            ('///', {}),
+        ):
+            with self.subTest(summary=summary, legacy_evidence=legacy_evidence):
+                payload = _valid_payload()
+                payload['document']['filename_subject'] = summary
+                payload['document']['evidence'].update(legacy_evidence)
+                result = self.pipe._parse_cloud_ocr_text_payload(payload, 'model', self.source)
+                self.assertEqual(result.document.subject, SUBJECT)
+                stem = Path(self.pipe.pdf_filename(result.document)).stem
+                displayed = stem.removeprefix(f'1150813_{REFERENCE}_')
+                self.assertTrue(displayed.endswith('…'))
+                self.assertLessEqual(len(displayed), 32)
+                self.assertTrue(SUBJECT.startswith(displayed[:-1]))
+                self.assertEqual(self.pipe._docx_filename(result.document), stem + '.docx')
 
     def test_notice_subject_preserves_quotes_and_requires_literal_evidence(self) -> None:
         subject = '「甲工程」路口號誌、路燈遷移及防汛道路封閉事宜會勘'
@@ -614,12 +758,12 @@ class CanonicalSourceTests(unittest.TestCase):
 
 
 class CloudRequestTests(unittest.IsolatedAsyncioTestCase):
-    async def test_new_model_outputs_must_decide_tentative_schedule_without_changing_legacy_schemas(self):
+    async def test_new_model_outputs_require_bounded_titles_and_schedule_decisions(self):
 
-        for schema, event_type in (
-            (GROUP_ANALYSIS_SCHEMA, 'CalendarEvent'),
-            (SINGLE_ANALYSIS_SCHEMA, 'SingleEvent'),
-            (UploadAnalysis.model_json_schema(), 'CalendarEvent'),
+        for schema, event_type, document_type in (
+            (GROUP_ANALYSIS_SCHEMA, 'CalendarEvent', 'GroupDocument'),
+            (SINGLE_ANALYSIS_SCHEMA, 'SingleEvent', 'SingleDocument'),
+            (UploadAnalysis.model_json_schema(), 'CalendarEvent', 'GroupDocument'),
         ):
             with self.subTest(event_type=event_type):
                 before = json.dumps(schema, sort_keys=True)
@@ -637,6 +781,29 @@ class CloudRequestTests(unittest.IsolatedAsyncioTestCase):
                 event_schema = sent['$defs'][event_type]
                 self.assertIn('tentative_schedule', event_schema['required'])
                 self.assertIn({'type': 'null'}, event_schema['properties']['tentative_schedule']['anyOf'])
+                document = sent['$defs'][document_type]
+                self.assertIn('filename_subject', document['required'])
+                self.assertCountEqual(
+                    document['properties']['filename_subject']['anyOf'], [
+                        {'type': 'string', 'maxLength': 24}, {'type': 'null'},
+                    ],
+                )
+                self.assertIn('filename_keywords', document['required'])
+                keywords = document['properties']['filename_keywords']
+                self.assertEqual(keywords['type'], 'array')
+                self.assertEqual(keywords['maxItems'], 4)
+                self.assertEqual(keywords['items'], {'type': 'string', 'minLength': 1, 'maxLength': 24})
+                evidence_type = document['properties']['evidence']['$ref'].rsplit('/', 1)[1]
+                wire_evidence = sent['$defs'][evidence_type]
+                self.assertNotIn('filename_subject', wire_evidence['properties'])
+                self.assertNotIn('filename_keywords', wire_evidence['properties'])
+                self.assertIn('subject', wire_evidence['required'])
+                self.assertFalse(wire_evidence['additionalProperties'])
+                self.assertIn('filename_subject', schema['$defs'][evidence_type]['properties'])
+                reader = schema['$defs'][document_type]
+                self.assertNotIn('filename_subject', reader['required'])
+                self.assertNotIn('filename_keywords', reader['required'])
+                self.assertIn({'type': 'string'}, reader['properties']['filename_subject']['anyOf'])
                 self.assertEqual(json.dumps(schema, sort_keys=True), before)
 
     async def test_gemini_models_send_configured_thinking_and_parse_only_answer(self):
@@ -1321,14 +1488,16 @@ class InputAndNameTests(unittest.TestCase):
         self.assertTrue(docx_name.endswith('.docx'))
         self.assertEqual(pdf_name[:-4], docx_name[:-5])
 
-    def test_filename_is_independent_of_model_selected_subject_fragment(self) -> None:
-        names = set()
-        for fragment in ('代辦國道3號古坑交流道平面側車道工程出流管制計畫書', '施工督導查核紀錄表', ''):
-            document = OfficialDocument(**{**_document().__dict__, 'filename_subject': fragment})
-            names.add(self.pipe.pdf_filename(document))
-            names.add(self.pipe._docx_filename(document)[:-5] + '.pdf')
-            self.assertEqual(document.subject, SUBJECT)
-        self.assertEqual(len(names), 1)
+    def test_filename_uses_summary_only_above_32_characters(self) -> None:
+        subject = '檢送古坑交流道側車道工程施工督導查核紀錄，請依限函復改善辦理情形'
+        summary = '古坑交流道側車道工程施工督導查核'
+        self.assertEqual(len(subject), 32)
+        for original, expected in ((subject, subject), (subject + '。', summary)):
+            with self.subTest(original=original):
+                document = replace(_document(), subject=original, filename_subject=summary)
+                stem = f'1150813_{REFERENCE}_{expected}'
+                self.assertEqual(self.pipe.pdf_filename(document), stem + '.pdf')
+                self.assertEqual(self.pipe._docx_filename(document), stem + '.docx')
 
     def test_attachment_names_reserve_space_for_word_extension(self) -> None:
         document = OfficialDocument(**{**_document().__dict__, 'subject': SUBJECT * 4})

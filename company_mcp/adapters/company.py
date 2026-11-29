@@ -171,7 +171,9 @@ class Resources:
             return await run_sync(box.read_file, Read(root=value.root, path=value.path, start=value.start, limit=value.limit))
         if name in {'eip_query', 'eip_attachments', 'eip_calendar_query', 'eip_calendar_detail'}:
             schema = TOOLS[name][0]
-            arguments = value.model_dump(exclude={'workspace'})
+            arguments = value.model_dump(
+                exclude={'workspace'}, exclude_none=name == 'eip_calendar_query',
+            )
             # Query receipts are owner/workspace-scoped and never use a token.
             call = hashlib.sha256(json.dumps([name, arguments], sort_keys=True).encode()).hexdigest()
             return await eip.query(ctx, name, schema.model_validate(value.model_dump()), 'mcp:' + call)

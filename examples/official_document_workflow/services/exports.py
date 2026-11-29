@@ -279,6 +279,8 @@ class DocumentExports(ConfiguredService):
             'subject': document.subject,
             'processed_at': datetime.now(timezone.utc).isoformat(),
         }
+        if document.filename_keywords:
+            audit['filename_keywords'] = list(document.filename_keywords)
         # A JPG/HEIC must never be renamed with a .pdf suffix. Image sources
         # always create a new, merged PDF even if an administrator enables the
         # original-PDF rename option.

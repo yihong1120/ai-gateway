@@ -461,6 +461,8 @@ class GroupExporter:
                 'eip_source_file_id': prepared.source_file.id,
                 **(extra_metadata or {}),
             }
+            if document is not None and document.filename_keywords:
+                metadata['official_document_filename_keywords'] = list(document.filename_keywords)
             with ExitStack() as cleanup:
                 if page_numbers is not None:
                     directory = cleanup.enter_context(tempfile.TemporaryDirectory(prefix='official-split-'))

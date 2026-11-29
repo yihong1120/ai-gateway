@@ -11,6 +11,9 @@ from pydantic import Field
 from pydantic import TypeAdapter
 from typing_extensions import TypedDict
 
+from examples.official_document_workflow.domain.documents import FILENAME_KEYWORD_LIMIT
+from examples.official_document_workflow.domain.documents import FILENAME_SUMMARY_MAX_CHARACTERS
+
 
 class OutputContract(TypedDict):
     __pydantic_config__ = ConfigDict(extra='forbid')
@@ -101,7 +104,8 @@ class DocumentFields(OutputContract):
     issued_date: Annotated[str | None, Field(description='發文日期轉成西元 YYYY-MM-DD。')]
     reference_number: str | None
     subject: str | None
-    filename_subject: str | None
+    filename_subject: NotRequired[str | None]
+    filename_keywords: NotRequired[list[str]]
     recipient: str | None
     handler_name: str | None
     handling_unit: str | None
@@ -115,7 +119,7 @@ class DocumentEvidence(OutputContract):
     issued_date: Annotated[str | None, Field(description='逐字複製來源的發文日期，保留民國年與年月日文字；不可放西元轉換結果。')]
     reference_number: str | None
     subject: Annotated[str | None, Field(description='完整主旨的逐字原文，保留跨行內容、原字與標點，不含主旨欄名或其他段落；分組輸出直接採用此引文作正式主旨。')]
-    filename_subject: str | None
+    filename_subject: NotRequired[str | None]
     recipient: str | None
     handler_name: str | None
     handling_unit: str | None
@@ -222,6 +226,30 @@ def require_tentative_schedule_decision(schema):
                 pending.extend(node.values())
             case list() as node:
                 pending.extend(node)
+    return result
+
+
+def model_request_schema(schema):
+    """Constrain new filename summaries while keeping saved responses readable."""
+    result = require_tentative_schedule_decision(schema)
+    definitions = result.get('$defs', {})
+    for name in (GroupDocument.__name__, SingleDocument.__name__):
+        if name in definitions:
+            document = definitions[name]
+            field = document['properties']['filename_subject']
+            for variant in field['anyOf']:
+                if variant.get('type') == 'string':
+                    variant['maxLength'] = FILENAME_SUMMARY_MAX_CHARACTERS
+            keywords = document['properties']['filename_keywords']
+            keywords['maxItems'] = FILENAME_KEYWORD_LIMIT
+            keywords['items'].update(minLength=1, maxLength=FILENAME_SUMMARY_MAX_CHARACTERS)
+            for key in ('filename_subject', 'filename_keywords'):
+                if key not in document['required']:
+                    document['required'].append(key)
+            evidence = document['properties']['evidence']
+            if '$ref' in evidence:
+                evidence = definitions[evidence['$ref'].rsplit('/', 1)[-1]]
+            evidence['properties'].pop('filename_subject', None)
     return result
 
 

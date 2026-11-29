@@ -3,6 +3,25 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from examples.official_document_workflow.domain.documents import FILENAME_KEYWORD_LIMIT
+from examples.official_document_workflow.domain.documents import FILENAME_SUBJECT_THRESHOLD
+from examples.official_document_workflow.domain.documents import FILENAME_SUMMARY_MAX_CHARACTERS
+
+FILENAME_SUBJECT_PROMPT = (
+    f'正式 subject 超過 {FILENAME_SUBJECT_THRESHOLD} 字時，以 evidence.subject 逐字引用的完整正式主旨為唯一依據。'
+    '先判斷本件在處理什麼，再選能區分同類公文的標的、規格、文件或動作。'
+    '材料、設備文件優先取本件材料編號或型號、強度等規格的完整數值與單位，再取材料或文件名稱、辦理動作。'
+    '按原文辨明編號屬於哪個項目。多份報告的流水號不能當材料編號，也不能任選一號代表整批或自行拼成範圍。'
+    '會勘、施工等事項以地點或里程為標的時，取該地點或里程與動作。採購、行政事項可取具體事項、標次或決議。'
+    '核定、退回等處理結果影響原意時，保留完整狀態及其否定詞。'
+    '案名或工程名僅在原文明確且能區分本件核心事項時才選用。背景案名可省略，不從長案名剪取片段、猜測簡稱或地點。'
+    f'filename_keywords 填 0 至 {FILENAME_KEYWORD_LIMIT} 個關鍵詞，每個都是主旨中逐字連續的完整片語。'
+    '依對本件的辨識力排序，選能直接連成可讀檔名的片語，略去重複詞和客套語。'
+    f'filename_subject 只用選出的片語組成，必要時用空格分隔。摘要連同分隔須在 {FILENAME_SUMMARY_MAX_CHARACTERS} 字以內，'
+    '中文字、英文字母、數字、空格及標點各算一字。超出時整個捨去次要片語，兩個欄位一併調整，保留完整識別碼與規格。'
+    '主旨未超過門檻或無可用片語時 filename_subject 填 null、filename_keywords 填 []。摘要不加副檔名或省略號。'
+)
+
 INSTRUCTION_PLANNER_PROMPT = """你是公文處理系統的「受控工作規劃器」。
 你只可根據本次使用者訊息規劃輸出偏好；你沒有附件內容、不能讀取先前聊天、不能呼叫工具，也不能授權外部寫入。
 
@@ -345,23 +364,23 @@ def group_prompt(max_events):
         '先分析來源交辦關係並輸出 events，最後才填寫 document 改名欄位。'
         '頂層結構固定為 {"calendar_contract_version":2,"events":[],"primary_source_id":"輸入來源 ID 或 null",'
         '"group_status":"related 或 needs_review","read_source_ids":[], '
-        '"document":{"issued_date":null,"reference_number":null,"subject":null,"filename_subject":null,'
+        '"document":{"issued_date":null,"reference_number":null,"subject":null,"filename_subject":null,"filename_keywords":[],'
         '"recipient":null,"handler_name":null,"handling_unit":null,"contact_phone":null,"contact_email":null,'
         '"sender_address":null,"primary_recipients":null,"evidence":{"issued_date":null,"reference_number":null,'
-        '"subject":null,"filename_subject":null,"recipient":null,"handler_name":null,"handling_unit":null,'
+        '"subject":null,"recipient":null,"handler_name":null,"handling_unit":null,'
         '"contact_phone":null,"contact_email":null,"sender_address":null,"primary_recipients":null}}}。'
         'document 與 document.evidence 都必須保留上述物件結構，不得將 evidence 設為 null 或陣列。'
         'events 必須是陣列，即使只有一件也用 [{...}]；'
         f"最多 {max_events} 件，不得輸出 null、字串或把 events 放進 document。"
-        'document 欄位為 issued_date（YYYY-MM-DD）、reference_number、subject、filename_subject、'
+        'document 欄位為 issued_date（YYYY-MM-DD）、reference_number、subject、filename_subject、filename_keywords、'
         'recipient、handler_name、handling_unit、contact_phone、contact_email、sender_address、primary_recipients，'
-        '以及 evidence 物件，包含上述每個欄位的逐字原文證據。未知欄位及證據填 null。'
-        'document 與 evidence 的每個值都只能是單一字串或 null；多人、多單位及多個收文者也須保留來源中的'
-        '完整連續原文作為一個字串，不得輸出陣列、物件、數字或布林值。'
+        '以及 evidence 物件，依上述結構填寫各項逐字原文證據。filename_keywords 是字串陣列，無詞填 []。'
+        '其餘文字欄位及證據為單一字串或 null；多人、多單位及多個收文者也須保留來源中的完整連續原文作為一個字串。'
         'issued_date 使用西元標準格式；evidence.issued_date 保留來源實際的日期文字，不能用轉換後的值代替原文。'
-        '除 issued_date 民國轉西元外，每個非空欄位及證據都須逐字出現在主公文，不能改写或拼接不同位置。'
+        '除 issued_date 民國轉西元及 filename_subject 摘要外，每個非空文字欄位及每個搜尋詞都須逐字出現在主公文。'
+        '所有 evidence 均須逐字引用，不能改寫或拼接不同位置。'
         'subject 保留完整正式主旨；依文件結構識別承載同等用途的欄位，不要求固定欄位名稱。'
-        'filename_subject 及其 evidence 填 null；檔名直接使用完整正式 subject，超長由輸出端固定截短，不另挑核心片語。'
+        f'{FILENAME_SUBJECT_PROMPT}'
         '不要回傳 document.calendar_subject 或 document.calendar_description；行事曆只使用下述 events 契約。'
         'OCR 區塊內换行可能只是視覺折行，不能視為條文結束；須完整閱讀跨區塊、跨頁後續內容。'
         '\n以下來源已被分成同一組，仍須依原文確認是否為主公文與相關附件，不可混用獨立公文。輸入為 JSON sources 陣列，'

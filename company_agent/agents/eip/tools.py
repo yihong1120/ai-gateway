@@ -59,7 +59,7 @@ def eip_tools():
             (
                 'eip_calendar_query',
                 CalendarQuery,
-                '查真正 EIP 行事曆清單，含本人可見個人與分享事項。以台北 YYYY-MM-DD 起訖日期查詢，最多 93 天。只含主旨與時間；需要詳細內容或附件時，再用該筆 handle 呼叫 eip_calendar_detail，不用公文文件匣代替；唯讀。',
+                '查真正 EIP 行事曆清單，含本人可見個人與分享事項。以台北 YYYY-MM-DD 起訖日期查詢，最多 93 天。若有 next_page_handle，沿用起訖日並以 page_handle 讀下一頁；未讀完不得宣稱已檢視全部。只含主旨與時間；詳細內容或附件用單筆 handle 呼叫 eip_calendar_detail；唯讀。',
             ),
             (
                 'eip_calendar_detail',

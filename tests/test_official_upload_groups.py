@@ -23,7 +23,9 @@ import examples.official_document_workflow.application.multi_agent as _multi_age
 import examples.official_document_workflow.application.upload_batch as _upload_batch_imports
 import examples.official_document_workflow.infrastructure.eip.calendar_csv as _calendar_csv_imports
 from .test_eip_group_processing import payload
+from .test_official_document_processor_pipe import _document
 from .test_official_document_processor_pipe import DEADLINE_EVIDENCE
+from .test_official_document_processor_pipe import FILENAME_SUBJECT
 from .test_official_document_processor_pipe import PIPE_MODULE as M
 from .test_official_document_processor_pipe import SOURCE
 from examples.official_document_workflow.application.group_processing import parse_group
@@ -116,6 +118,8 @@ class UploadGroupTests(unittest.IsolatedAsyncioTestCase):
         pymupdf = _pymupdf.load()
         grouping, first, child = self.linked_letters()
         own_ref, child_ref = (g['reference_number'] for g in grouping['groups'])
+        first['document']['filename_keywords'] = ['古坑交流道']
+        child['document']['filename_keywords'] = ['施工督導']
         answer = await self.run_upload(grouping, first, child)
         parent_section, child_section = answer.split('### 公文組 ')[1:]
         self.assertIn(f'附件1(設計文)：對應函件「{child_ref}」（公文組 2）', parent_section)
@@ -130,6 +134,8 @@ class UploadGroupTests(unittest.IsolatedAsyncioTestCase):
             [[own_ref], [own_ref], [child_ref]],
         )
         self.assertTrue(pdfs[2]['display_name'].startswith('1150812_' + child_ref))
+        self.assertTrue(pdfs[1]['display_name'].endswith('附件2-審查意見表_古坑交流道.pdf'))
+        self.assertEqual(pdfs[2]['extra_metadata']['official_document_filename_keywords'], ['施工督導'])
         for file, expected in zip(pdfs, ['Source file 1', 'Source file 3', 'Source file 2']):
             with pymupdf.open(stream=file['payload'], filetype='pdf') as pdf:
                 self.assertEqual([p.get_text().strip() for p in pdf], [expected])
@@ -270,6 +276,7 @@ class UploadGroupTests(unittest.IsolatedAsyncioTestCase):
         self.add('第一份圖面')
         self.add('第二份圖面')
         data = payload(('S1',))
+        data['document']['filename_keywords'] = ['古坑交流道']
         data['read_source_ids'] = ['S1', 'S2', 'S3']
         grouping = {
             'groups': [{
@@ -289,8 +296,8 @@ class UploadGroupTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('附件2', answer)
         pdfs = [f for f in self.saved if f['kind'] == 'document_pdf']
         self.assertEqual(len({f['display_name'] for f in pdfs}), 3)
-        self.assertTrue(pdfs[1]['display_name'].endswith('_檔案01.pdf'))
-        self.assertTrue(pdfs[2]['display_name'].endswith('_檔案02.pdf'))
+        self.assertTrue(pdfs[1]['display_name'].endswith('附件-圖面_古坑交流道_檔案01.pdf'))
+        self.assertTrue(pdfs[2]['display_name'].endswith('附件-圖面_古坑交流道_檔案02.pdf'))
 
     async def test_child_word_failure_keeps_its_single_pdf_available_under_parent(self):
         grouping, first, child = self.linked_letters()
@@ -353,8 +360,10 @@ class UploadGroupTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(pdf[0].first_annot.info['content'], 'Original attachment note')
             self.assertEqual(Path(pdfs[i]['display_name']).stem, Path(words[i]['display_name']).stem)
             self.assertLessEqual(len(words[i]['display_name'].encode()), 200)
-        self.assertIn('_附件1-查核表', pdfs[1]['display_name'])
-        self.assertIn('_附件2-路徑調整圖', pdfs[2]['display_name'])
+        prefix = '1150813_' + data['document']['reference_number'] + '_'
+        self.assertEqual(pdfs[0]['display_name'], prefix + FILENAME_SUBJECT + '.pdf')
+        self.assertEqual(pdfs[1]['display_name'], prefix + '附件1-查核表.pdf')
+        self.assertEqual(pdfs[2]['display_name'], prefix + '附件2-路徑調整圖.pdf')
         self.assertIn('主文 PDF', answer)
         self.assertIn('附件1(查核表) PDF', answer)
         self.assertEqual(
@@ -780,6 +789,7 @@ class UploadGroupTests(unittest.IsolatedAsyncioTestCase):
         first.source_file.filename = '1150901_原文號_原主旨_附件1.pdf'
         primary.source_file.filename = last.source_file.filename = '20260921121550237.pdf'
         data = payload(('S1', 'S2', 'S3'))
+        del data['document']['filename_subject']
         data['primary_source_id'] = 'S2'
         grouping = self.grouping([['S1', 'S2', 'S3']], [data])
         data['primary_source_id'] = 'S1'
@@ -789,7 +799,10 @@ class UploadGroupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(pdfs), 2)
         self.assertEqual(pdfs[0]['display_name'], base + '.pdf')
         self.assertIn('_附件-', pdfs[1]['display_name'])
-        self.assertTrue(base.startswith('1150813_'))  # The date comes from the PDF text.
+        prefix = '1150813_' + data['document']['reference_number'] + '_'
+        self.assertTrue(base.startswith(prefix))
+        self.assertTrue(base.endswith('…'))
+        self.assertLessEqual(len(base.removeprefix(prefix)), 32)
         self.assertNotIn('原文號', answer)
         self.assertNotIn('20260921121550237', answer)
         words = [f['display_name'] for f in self.saved if f['kind'] == 'document_docx']
@@ -858,6 +871,65 @@ class UploadGroupTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(names[4].endswith('…_檔案03.pdf'))
         for pdf, word in zip(names[::2], names[1::2]):
             self.assertEqual(Path(pdf).stem, Path(word).stem)
+
+    def test_attachment_keywords_fit_after_the_title_and_before_the_duplicate_label_suffix(self):
+        document = replace(
+            _document(), reference_number='工程字第ABC-123號',
+            filename_keywords=('ABC-123', '古坑交流道', '混凝土', 'DM-26-06189'),
+        )
+        render = self.pipe.rendering.pdf_filename
+        for suffix in ('_檔案02', '_檔案03'):
+            name = render(document, attachment_label='附件', attachment_title='古坑交流道查核表', suffix=suffix)
+            self.assertEqual(name, f'1150813_工程字第ABC-123號_附件-古坑交流道查核表_混凝土_DM-26-06189{suffix}.pdf')
+
+        document = replace(document, reference_number='工程字第ABC-123', filename_keywords=('ABC-123', 'DM-12', '表1'))
+        name = render(document, attachment_label='表1', attachment_title='報告DM-123', suffix='_檔案02')
+        self.assertTrue(name.endswith('工程字第ABC-123_表1-報告DM-123_DM-12_檔案02.pdf'))
+
+        # First term would overflow the byte budget. Skip the whole term and
+        # keep the original title, suffix and next complete term.
+        title = '查' * 47
+        document = replace(document, reference_number='工程字第ABC-123號', filename_keywords=('DM-26-06189', '古坑', '交流道'))
+        name = render(document, attachment_label='附件', attachment_title=title, suffix='_檔案02')
+        self.assertIn(f'{title}_古坑_檔案02.pdf', name)
+        self.assertLessEqual(len((Path(name).stem + '.docx').encode()), 200)
+
+        # Independently enforce the display-length and count limits even when
+        # the filename has plenty of bytes available.
+        first = 'ABCDEFGHIJKLMNOPQRST'
+        document = replace(document, filename_keywords=(first, 'DM-26-06189', '古坑', '交流道'))
+        name = render(document, attachment_label='附件', attachment_title='試驗報告')
+        self.assertTrue(name.endswith(f'附件-試驗報告_{first}_古坑.pdf'))
+
+    async def test_verified_slashes_in_units_and_report_numbers_are_readable_in_filenames(self):
+        data = payload(('S1',))
+        document = data['document']
+        subject = '檢送古坑交流道工程280Kgf/cm2混凝土試驗報告，報告編號DM/12，請查照。'
+        self.add(SOURCE.replace(document['subject'], subject))
+        attachment_title = 'DM/123檢驗/試驗280Kgf/cm2'
+        self.add(attachment_title)
+        keywords = ['280Kgf/cm2', 'DM/12']
+        document.update(subject=subject, filename_subject='古坑280Kgf/cm2試驗報告', filename_keywords=keywords)
+        document['evidence']['subject'] = subject
+        data['read_source_ids'] = ['S1', 'S2']
+        grouping = self.grouping([['S1', 'S2']], [data])
+        grouping['attachment_names'] = [
+            {'page_ids': ['S2:P1'], 'title': attachment_title, 'evidence_page_id': 'S2:P1'},
+        ]
+
+        await self.run_upload(grouping, data)
+        files = [f for f in self.saved if f['kind'] in ('document_pdf', 'document_docx')]
+        self.assertEqual(len(files), 4)
+        for file in files:
+            name = file['display_name']
+            self.assertEqual(name.count('280Kgf／cm2'), 1)
+            self.assertIn('DM／12', name)
+            self.assertNotIn('/', name)
+            self.assertEqual(file['extra_metadata']['official_document_filename_keywords'], keywords)
+            if file['extra_metadata']['official_document_output_role'] == 'attachment':
+                # Unrelated slashes and partial matches in another report ID
+                # still follow the ordinary Windows filename sanitization.
+                self.assertIn('附件-DM 123檢驗 試驗280Kgf／cm2_DM／12', name)
 
     async def test_failed_word_export_does_not_discard_joint_evidence_or_other_downloads(self):
         self.add()
@@ -935,10 +1007,17 @@ class UploadGroupTests(unittest.IsolatedAsyncioTestCase):
             return (), None
         self.pipe.ocr_context.side_effect = read
         answers = [payload(('S1',)), payload(('S1',))]
+        answers[0]['document']['filename_keywords'] = ['古坑交流道']
         grouping = self.grouping([['S1', 'S2'], ['S3']], answers)
         grouping['groups'][0]['attachments'] = []
         grouping['groups'][0]['unread_source_ids'] = ['S2']
         answer = await self.run_upload(grouping, *answers)
+        unread = [f for f in self.saved if '_未讀附件2.' in f['display_name']]
+        self.assertEqual(len(unread), 2)
+        for file in unread:
+            self.assertIn('古坑交流道', file['display_name'])
+            self.assertLessEqual(len(file['display_name'].encode()), 200)
+            self.assertEqual(file['extra_metadata']['official_document_filename_keywords'], ['古坑交流道'])
         self.assertEqual(len(self.rows()), 1)
         self.assertIn('本組資訊待確認，未納入 CSV', answer)
         self.assertEqual(self.pipe.analyze_text.await_count, 1)
@@ -1165,6 +1244,9 @@ class UploadGroupTests(unittest.IsolatedAsyncioTestCase):
         self.add()
         attachment = self.add(DEADLINE_EVIDENCE + '\n查核表', kind='paddle_layout_ocr')
         answers = [payload(), payload()]
+        keywords = [['古坑交流道', '出流管制計畫', '施工督導'], ['施工督導', '側車道工程']]
+        for data, terms in zip(answers, keywords):
+            data['document']['filename_keywords'] = terms
         grouping = self.grouping([['S1', 'S3'], ['S2', 'S3']], answers)
         grouping['attachment_names'] = [{'page_ids': ['S3:P1'], 'title': '查核表', 'evidence_page_id': 'S3:P1'}]
         answer = await self.run_upload(grouping, *answers)
@@ -1186,7 +1268,9 @@ class UploadGroupTests(unittest.IsolatedAsyncioTestCase):
         for i, file in enumerate(shared):
             self.assertEqual(answer.count(file['display_name']), 1)
             self.assertIn(refs[i], file['display_name'])
-            self.assertIn('_附件-查核表', file['display_name'])
+            self.assertTrue(file['display_name'].endswith('_附件-查核表_' + '_'.join(keywords[i][:2]) + '.pdf'))
+            self.assertEqual(Path(file['display_name']).stem, Path(words[i]['display_name']).stem)
+            self.assertEqual(file['extra_metadata']['official_document_filename_keywords'], keywords[i])
             self.assertEqual(file['extra_metadata']['official_document_groups'], [refs[i]])
             self.assertEqual(file['extra_metadata']['eip_group_source_ids'], [f'file-{i + 1}', 'file-3'])
             pymupdf = _pymupdf.load()

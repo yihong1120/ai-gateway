@@ -323,7 +323,7 @@ sources 原文全批只提供一次。所有 source_id 與行號全批固定，�
 各組可閱讀本組 main_pages、attachments.page_ids，以及本批 related_reference_numbers／附件函 reference_number 對應組的正文與直接附件；不沿關聯遞迴擴張。
 read_source_ids 只列上述頁面所在的不同 source_id，不列無法讀取或不在本批的來源。
 primary_source_id 從本件 main_pages 的來源選擇；優先包含其他函文最少的來源，數量相同時取 source_id 數字最小者。
-document 欄位與逐字 evidence 只能從 primary_source_id 內的本件 main_pages 抄錄；相關函件不能取代本件日期、文號與主旨。
+document 欄位只以 primary_source_id 內的本件 main_pages 為依據。filename_keywords 從本件正式主旨逐字挑選，filename_subject 依同一主旨與關鍵詞生成。所有 evidence 均從本件主文逐字抄錄。
 事件證據只能來自本組可閱讀頁面；不可引用該範圍以外的其他文號來源，即使位於同一個 source_id。
 共用附件只需理解一次，再分別判斷各函交辦範圍，不能把所有事件機械複製給每一函。
 """
@@ -790,10 +790,14 @@ class UploadBatch:
             # download without guessing where its unread pages belong.
             self.unread_downloads[group.reference_number] = []
             for sid in group.unread_source_ids:
+                suffix = f'_未讀附件{sid[1:]}'
                 exports = await exporter.export(
                     self.members[sid],
                     list(self.members).index(sid) + 1,
-                    filename_stem=stem + f'_未讀附件{sid[1:]}',
+                    filename_stem=(
+                        self.processor.rendering.pdf_filename(document, suffix=suffix)[:-4]
+                        if document is not None else stem + suffix
+                    ),
                     spotting_required=True,
                 )
                 if exports.errors:

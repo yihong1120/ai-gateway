@@ -8,6 +8,8 @@ from typing import Any
 
 from examples.official_document_workflow.domain.documents import DOCX_INVALID_TEXT_CHARS
 from examples.official_document_workflow.domain.documents import DOCX_UNIFIED_FONT
+from examples.official_document_workflow.domain.documents import filename_keyword_pattern
+from examples.official_document_workflow.domain.documents import FILENAME_SUBJECT_THRESHOLD
 from examples.official_document_workflow.domain.documents import INVALID_FILENAME_CHARS
 from examples.official_document_workflow.domain.documents import OcrLayoutBlock
 from examples.official_document_workflow.domain.documents import OcrLayoutPage
@@ -31,12 +33,41 @@ class DocumentRendering:
         number_part = self.safe_filename_part(document.reference_number, 72)
         # Reserve space for the longer DOCX extension so both formats share a stem.
         attachment_part = self.safe_filename_part(attachment_label, 60) + '-' if attachment_label else ''
-        fixed = len((f'{date_part}_{number_part}_{attachment_part}{suffix}.docx').encode())
+        prefix = f'{date_part}_{number_part}_{attachment_part}'
+        title_budget = 200 - len(f'{prefix}{suffix}.docx'.encode())
+        subject = document.subject
+        if len(subject) > FILENAME_SUBJECT_THRESHOLD and document.filename_subject:
+            subject = document.filename_subject
+        title = attachment_title or subject
+        for keyword in document.filename_keywords:
+            if '/' in keyword:
+                # A slash inside an evidenced unit or identifier is legible in
+                # its full-width form. All other filename cleanup stays generic.
+                title = filename_keyword_pattern(keyword).sub(lambda m: m[0].replace('/', '／'), title)
         subject_part = self.safe_filename_subject_part(
-            attachment_title or document.subject,
-            max(32, 200 - fixed),
+            title,
+            title_budget,
+            maximum_characters=None if attachment_title else FILENAME_SUBJECT_THRESHOLD,
         )
-        return f'{date_part}_{number_part}_{attachment_part}{subject_part}{suffix}.pdf'
+        if attachment_title and document.filename_keywords:
+            # Keep the attachment's own title first. Only append complete, distinct
+            # terms from this parent that fit the remaining filename budget.
+            parts = (date_part, number_part, attachment_part.removesuffix('-'), subject_part, suffix.lstrip('_'))
+            selected = []
+            for keyword in document.filename_keywords:
+                term = self._clean_filename_part(keyword.replace('/', '／'))
+                pattern = filename_keyword_pattern(term.casefold())
+                if any(pattern.search(part.casefold()) for part in (*parts, *selected)):
+                    continue
+                candidate = '_' + '_'.join([*selected, term])
+                if len(candidate) > 24 or len(f'{subject_part}{candidate}'.encode()) > title_budget:
+                    continue
+                selected.append(term)
+                if len(selected) == 2:
+                    break
+            if selected:
+                subject_part += '_' + '_'.join(selected)
+        return f'{prefix}{subject_part}{suffix}.pdf'
 
     def _csv_filename(self, document: OfficialDocument) -> str:
         number_part = self.safe_filename_part(document.reference_number, 72)
@@ -443,20 +474,17 @@ class DocumentRendering:
         return value.rstrip(' ._') or '未命名'
 
     @classmethod
-    def safe_filename_subject_part(cls, value: str, maximum_bytes: int) -> str:
-        """Bound a subject without pretending a byte-truncated phrase is whole.
-
-        The verified full subject supplies the filename. If
-        it exceeds the filesystem budget, this final technical guard
-        uses Unicode sentence punctuation or spacing as a generic boundary and
-        marks the omitted tail with an ellipsis.  It contains no document
-        terminology or local semantic inference.
-        """
+    def safe_filename_subject_part(
+        cls, value: str, maximum_bytes: int, *, maximum_characters: int | None = None,
+    ) -> str:
+        """Keep the title within both budgets, marking any omitted text with an ellipsis."""
         value = cls._clean_filename_part(value)
-        if len(value.encode('utf-8')) <= maximum_bytes:
+        ellipsis = '…'
+        if maximum_characters is not None and len(value) > maximum_characters:
+            value = value[:maximum_characters - len(ellipsis)]
+        elif len(value.encode('utf-8')) <= maximum_bytes:
             return value
 
-        ellipsis = '…'
         content_budget = maximum_bytes - len(ellipsis.encode('utf-8'))
         if content_budget <= 0:
             return cls.safe_filename_part(ellipsis, maximum_bytes)
@@ -465,7 +493,7 @@ class DocumentRendering:
         # Prefer a general Unicode sentence/phrase boundary that is not an
         # identifier connector (such as an underscore).  The lower bound keeps
         # an incidental early comma from discarding most of the useful title.
-        boundary_minimum = max(1, math.floor(content_budget * 0.6))
+        boundary_minimum = max(1, math.floor(len(prefix.encode('utf-8')) * 0.6))
         boundary = ''
         for index, character in enumerate(prefix):
             category = unicodedata.category(character)
