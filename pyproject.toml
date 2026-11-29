@@ -80,15 +80,16 @@ company-agent = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8,<10", "ruff>=0.14,<1", "build>=1,<2", "aiosqlite>=0.20,<1", "litellm==1.109.1"]
+dev = ["pytest>=8,<10", "ruff>=0.14,<1", "build>=1,<2", "aiosqlite>=0.20,<1", "litellm==1.111.0"]
 office-worker = ["openpyxl==3.1.5", "PyMuPDF==1.26.7"]
 cad-worker = ["ezdxf==1.4.4"]
 litellm = [
-  "litellm[proxy]==1.109.1",
-  "litellm-proxy-extras==0.4.113",
+  "litellm[proxy]==1.111.0",
+  "litellm-proxy-extras==0.4.118.post1",
   "prisma==0.15.0",
   "psycopg[binary]==3.3.4",
   "google-auth==2.49.1",
+  "google-genai==1.75.0",
   "cryptography==50.0.2",
 ]
 
@@ -138,21 +139,14 @@ include = [
 exclude = ["company_agent.tests*", "examples.official_document_workflow.deployment*", "examples.company_ai_access.deployment*", "examples.ai_usage.deployment*"]
 
 [tool.setuptools.package-data]
-"examples.identity" = ["README.md", "README-zh-tw.md"]
-"examples.openwebui" = ["README.md"]
-"examples.deployment.registry" = ["README.md"]
-"examples.shared.runtime" = ["README.md"]
-"examples.official_document_workflow" = ["README.md", "frontend/*.html", "frontend/assets/*.js", "frontend/assets/*.css"]
-"company_agent" = ["README.md"]
+"examples.official_document_workflow" = ["frontend/*.html", "frontend/assets/*.js", "frontend/assets/*.css"]
 "company_agent.configs" = ["*.json", "archive/*.json"]
-"company_agent.evals" = ["README.md"]
-"examples.official_document_workflow.evals" = ["README.md"]
 "company_agent.agents" = ["common.md"]
 "company_agent.ui" = ["*.html", "*.js", "*.css"]
 "company_mcp.ui" = ["*.html", "*.js"]
 "examples.company_ai_access" = ["windows/*.ps1", "ui/*.html", "ui/*.js", "codex-models.example.json"]
 "company_agent.services.cad.worker" = ["*.cs", "*.csproj"]
-"*" = ["prompt.md"]
+"*" = ["README.md", "README-zh-tw.md", "prompt.md"]
 
 [tool.setuptools.exclude-package-data]
 "examples.deployment" = ["systemd/*", "nginx/*"]

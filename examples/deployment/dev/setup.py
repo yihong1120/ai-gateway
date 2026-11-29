@@ -29,7 +29,11 @@ ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
 CONFIG = Path.home() / '.config/ai-gateway-dev'
 DATA = Path.home() / '.local/share/ai-gateway-dev'
-WEBPY = Path.home() / '.conda/envs/webui_env/bin/python'
+WEBPY = Path(
+    os.getenv(
+        'WEBUI_DEV_PYTHON', str(DATA / 'venvs/open-webui-0.13.5/bin/python'),
+    ),
+)
 LITELLM_VERSION = next(
     requirement.split('==', 1)[1]
     for requirement in tomllib.loads((ROOT / 'pyproject.toml').read_text())['dependency-groups']['litellm']
@@ -39,25 +43,47 @@ LLMPY = Path(os.getenv('LITELLM_DEV_PYTHON', str(DATA / 'venvs' / ('litellm-' + 
 ORIGIN = 'https://ai-dev.changdar-server.mooo.com'
 
 # Run inside LLMPY after its frozen sync, never in the application environment.
-# LiteLLM's drain tracker writes a legacy private field; Prisma 0.15 needs _engine.
+# Adapt the drain tracker and query engine constructor to Prisma 0.15's client API.
 PRISMA_INITIALIZATION = '''\
 from importlib.metadata import distribution, version
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 import sys
 
-if version('litellm') != '1.109.1' or version('prisma') != '0.15.0':
+if version('litellm') != '1.111.0' or version('prisma') != '0.15.0':
     raise RuntimeError('Prisma compatibility fix requires the tested runtime versions.')
 package = distribution('litellm')
-path = Path(package.locate_file('litellm/proxy/db/prisma_client.py')).resolve()
-if not path.is_relative_to(Path(sys.prefix).resolve()):
-    raise RuntimeError('Install LiteLLM into this environment before applying the compatibility fix.')
-source = path.read_text()
-before = '        prisma_client._Prisma__engine = engine'
-after = '        prisma_client._engine = engine'
-if source.count(before) == 1 and after not in source:
-    path.write_text(source.replace(before, after))
-elif before in source or source.count(after) != 1:
-    raise RuntimeError('Unexpected LiteLLM Prisma engine implementation.')
+replacements = {
+    'prisma_client.py': [('        prisma_client._Prisma__engine = engine', '        prisma_client._engine = engine')],
+    'prisma_engine.py': [
+        ('    from prisma.builder import dumps', '    from prisma._builder import dumps'),
+        ('        **client._http_config,', '        http_config=client._http_config,'),
+    ],
+}
+updates = {}
+for name, changes in replacements.items():
+    path = Path(package.locate_file('litellm/proxy/db/' + name)).resolve()
+    if not path.is_relative_to(Path(sys.prefix).resolve()):
+        raise RuntimeError('Install LiteLLM into this environment before applying the compatibility fix.')
+    source = path.read_text()
+    updated = source
+    for before, after in changes:
+        if updated.count(before) == 1 and after not in updated:
+            updated = updated.replace(before, after)
+        elif before in updated or updated.count(after) != 1:
+            raise RuntimeError('Unexpected LiteLLM Prisma engine implementation in ' + name)
+    if updated != source:
+        updates[path] = updated
+for path, updated in updates.items():
+    with NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as scratch:
+        replacement = Path(scratch.name)
+        try:
+            scratch.write(updated)
+            scratch.flush()
+            replacement.chmod(path.stat().st_mode)
+            replacement.replace(path)
+        finally:
+            replacement.unlink(missing_ok=True)
 print(package.locate_file('litellm/proxy/schema.prisma'))
 '''
 
@@ -108,6 +134,17 @@ def model_environment(config, values):
     return {name: str(values[name]) for name in references if values.get(name) not in (None, '')}
 
 
+def webui_environment(source):
+    allowed = (
+        'ENABLE_WEB_SEARCH', 'SEARXNG_QUERY_URL', 'SEARXNG_LANGUAGE', 'WEB_SEARCH_ENGINE',
+        'WEB_SEARCH_RESULT_COUNT', 'OAUTH_PROVIDER_NAME', 'OAUTH_SCOPES', 'OAUTH_USERNAME_CLAIM',
+    )
+    web = {k: str(source[k]) for k in allowed if source.get(k) is not None}
+    if source.get('SEARXNG_DEV_QUERY_URL'):
+        web['SEARXNG_QUERY_URL'] = str(source['SEARXNG_DEV_QUERY_URL'])
+    return web
+
+
 def run(args, **kwargs):
     return subprocess.run([str(x) for x in args], check=True, **kwargs)
 
@@ -144,6 +181,7 @@ def main():
         raise RuntimeError('Run as changdar, without sudo.')
     sources = read_services('litellm', 'webui', path=config_path())
     config = litellm_config()
+    parallel = config['general_settings']['global_max_parallel_requests']
     llm = model_environment(config, sources['litellm'])
     CONFIG.mkdir(mode=0o700, parents=True, exist_ok=True)
     CONFIG.chmod(0o700)
@@ -205,12 +243,7 @@ def main():
         llm['PRISMA_QUERY_ENGINE_BINARY'] = str(engines[0])
     save(CONFIG / 'litellm.json', llm)
     save(CONFIG / 'litellm.yaml', yaml.safe_dump(config, allow_unicode=True))
-    source = sources['webui']
-    allowed = (
-        'ENABLE_WEB_SEARCH', 'SEARXNG_QUERY_URL', 'SEARXNG_LANGUAGE', 'WEB_SEARCH_ENGINE',
-        'WEB_SEARCH_RESULT_COUNT', 'OAUTH_PROVIDER_NAME', 'OAUTH_SCOPES', 'OAUTH_USERNAME_CLAIM',
-    )
-    web = {k: str(source[k]) for k in allowed if source.get(k) is not None}
+    web = webui_environment(sources['webui'])
     web.update({
         'DATA_DIR': str(DATA / 'webui'), 'DATABASE_URL': dsn('openwebui_dev', credentials['webui_db']),
         'EIP_DATABASE_URL': dsn('openwebui_dev', credentials['webui_db']),
@@ -229,7 +262,7 @@ def main():
         'WEBUI_AUTH_COOKIE_SECURE': 'true', 'WEBUI_SESSION_COOKIE_SECURE': 'true',
         'WEBUI_AUTH_COOKIE_SAME_SITE': 'lax', 'WEBUI_SESSION_COOKIE_SAME_SITE': 'lax',
         'FROM_INIT_PY': 'true', 'CUDA_VISIBLE_DEVICES': '', 'USE_CUDA_DOCKER': 'false',
-        'MODEL_MAX_CONCURRENT_REQUESTS': '2', 'OCR_MAX_CONCURRENT_REQUESTS': '1',
+        'MODEL_MAX_CONCURRENT_REQUESTS': str(parallel), 'OCR_MAX_CONCURRENT_REQUESTS': '1',
         'COMPANY_AGENT_CONFIG': str(CONFIG / 'company.json'),
         'EIP_AUTOMATION_KEY_FILE': str(CONFIG / 'eip-automation.key'),
         'OPENAI_API_BASE_URLS': 'http://127.0.0.1:14002/v1',
@@ -241,7 +274,7 @@ def main():
     })
     company = json.loads((ROOT / 'company_agent/configs/config.production.json').read_text())
     company.update({
-        'state_dir': str(DATA / 'company_agent'), 'max_concurrent_jobs': 1,
+        'state_dir': str(DATA / 'company_agent'), 'max_concurrent_jobs': parallel,
         'max_pending_jobs': 20, 'max_pending_per_user': 5,
     })
     save(CONFIG / 'company.json', company)
@@ -271,14 +304,19 @@ def main():
         'ai-gateway-dev-db', 'AI DEV dedicated PostgreSQL', shlex.join(dev_compose('up', '-d', '--wait', 'postgres')),
         extra='Type=oneshot\nRemainAfterExit=yes\nTimeoutStartSec=180\n', stop=shlex.join(dev_compose('stop', 'postgres')),
     )
-    unit('ai-gateway-dev-litellm', 'AI DEV LiteLLM', f'{LLMPY} {HERE}/run.py litellm', 'ai-gateway-dev-db.service')
+    app_directory = f'WorkingDirectory={ROOT}\n'
+    runner = '-m examples.deployment.dev.run'
     unit(
-        'ai-gateway-dev-webui', 'AI DEV Open WebUI', f'{WEBPY} {HERE}/run.py webui',
-        'ai-gateway-dev-db.service ai-gateway-dev-litellm.service',
+        'ai-gateway-dev-litellm', 'AI DEV LiteLLM', f'{LLMPY} {runner} litellm',
+        'ai-gateway-dev-db.service', extra=app_directory,
     )
     unit(
-        'ai-gateway-dev-relay', 'AI DEV B-only private relay', f'/usr/bin/python3 {HERE}/run.py relay',
-        'ai-gateway-dev-webui.service', requires=False,
+        'ai-gateway-dev-webui', 'AI DEV Open WebUI', f'{WEBPY} {runner} webui',
+        'ai-gateway-dev-db.service ai-gateway-dev-litellm.service', extra=app_directory,
+    )
+    unit(
+        'ai-gateway-dev-relay', 'AI DEV B-only private relay', f'/usr/bin/python3 {runner} relay',
+        'ai-gateway-dev-webui.service', extra=app_directory, requires=False,
     )
     run(['systemctl', '--user', 'daemon-reload'])
     run(['systemctl', '--user', 'enable', '--now', 'ai-gateway-dev-db.service'])
@@ -333,23 +371,32 @@ END $$;
     run(['systemctl', '--user', 'enable', 'ai-gateway-dev-litellm.service'])
     run(['systemctl', '--user', 'restart', 'ai-gateway-dev-litellm.service'])
     wait('http://127.0.0.1:14002/health/liveliness')
-    if not credentials.get('webui_keys'):
-        # Budget may already exist after an interrupted first setup.
-        current = api('/budget/info', credentials['master'], {'budgets': ['openwebui-dev-daily-usd-1']})
-        if not current:
+    budget_id = 'openwebui-dev-daily-usd-1'
+    current = api('/budget/info', credentials['master'], {'budgets': [budget_id]})
+    if not current:
+        api(
+            '/budget/new', credentials['master'], {
+                'budget_id': budget_id, 'max_budget': 1, 'budget_duration': '1d',
+                'max_parallel_requests': parallel,
+            },
+        )
+    elif current[0]['max_parallel_requests'] != parallel:
+        api('/budget/update', credentials['master'], {'budget_id': budget_id, 'max_parallel_requests': parallel})
+    if credentials.get('webui_keys'):
+        for variable in ('OPENAI_API_KEYS', 'OFFICIAL_DOCUMENT_LITELLM_API_KEY'):
             api(
-                '/budget/new', credentials['master'], {
-                    'budget_id': 'openwebui-dev-daily-usd-1',
-                    'max_budget': 1, 'budget_duration': '1d', 'max_parallel_requests': 2,
+                '/key/update', credentials['master'], {
+                    'key': credentials['webui_keys'][variable], 'max_parallel_requests': parallel,
                 },
             )
+    else:
         keys = {}
         for label, variable in (
             ('chat', 'OPENAI_API_KEYS'), ('documents', 'OFFICIAL_DOCUMENT_LITELLM_API_KEY'),
             ('usage', 'LITELLM_USAGE_READER_KEY'),
         ):
             request = {
-                'key_alias': 'dev-' + label, 'max_parallel_requests': 2,
+                'key_alias': 'dev-' + label, 'max_parallel_requests': 2 if label == 'usage' else parallel,
                 'metadata': {'environment': 'dev'},
             }
             if label == 'usage':

@@ -29,6 +29,10 @@ OPENAI_API_KEYS = "sk-REPLACE_WITH_OPENWEBUI_BACKEND_VIRTUAL_KEY"
 # explicit read-only tool allowlists there; the default list is empty.
 # No bearer, service-account secret or refresh token belongs in that JSON.
 # COMPANY_AGENT_CONFIG = "/etc/ai-gateway/company-agent.json"
+# Enable the Visionnaire chat BFF with the Keycloak audience of the Visionnaire API.
+# COMPANY_AGENT_VISIONNAIRE_AUDIENCE = "visionnaire-api"
+# Optional dedicated loopback port for the BFF. WEBUI_PORT defaults to 8080.
+# COMPANY_AGENT_VISIONNAIRE_PORT = "28082"
 
 # The daily-usage Function uses its own read-only spend-log key and shared usage
 # reader. These settings belong to this host, independently of the AI Usage API.
@@ -50,6 +54,8 @@ OFFICIAL_DOCUMENT_LITELLM_API_KEY = "sk-REPLACE_WITH_OFFICIAL_DOCUMENT_SERVICE_K
 ENABLE_WEB_SEARCH = "true"
 WEB_SEARCH_ENGINE = "searxng"
 SEARXNG_QUERY_URL = "http://127.0.0.1:8888/search"
+# Optional search URL for the dev WebUI when its network route differs.
+SEARXNG_DEV_QUERY_URL = ""
 SEARXNG_LANGUAGE = "all"
 WEB_SEARCH_RESULT_COUNT = "5"
 
@@ -57,6 +63,7 @@ WEB_SEARCH_RESULT_COUNT = "5"
 # Do not create a second account/password directory in Open WebUI.
 ENABLE_PASSWORD_AUTH = "false"
 ENABLE_LOGIN_FORM = "false"
+OAUTH_AUTO_REDIRECT = "true"
 ENABLE_PASSWORD_CHANGE_FORM = "true"
 ENABLE_OAUTH_SIGNUP = "true"
 OAUTH_CLIENT_ID = "open-webui"
@@ -209,7 +216,7 @@ AI_ACCESS_DATABASE_URL = "postgresql://localhost/ai_gateway"
 AI_ACCESS_DB_SCHEMA = "company_ai_access"
 AI_ACCESS_LITELLM_URL = "http://127.0.0.1:4000"
 AI_ACCESS_MASTER_KEY = "REPLACE_WITH_EXISTING_LITELLM_MASTER_KEY"
-AI_ACCESS_MODELS = "gemini-3.8-flash,gemini-3.5-flash-lite,gemini-4-argon"
+AI_ACCESS_MODELS = "gemini-3.8-flash,gemini-3.5-flash-lite,gemini-4-argon,gemini-4-neon,gemini-4-hydrogen,gemini-4-carbon,claude-sonnet-5,claude-opus-5"
 # Optional Codex enablement: use the SAME complete model list as Claude above.
 # Only the approved release and its catalog need additional configuration.
 # Legacy AI_ACCESS_CODEX_MODELS, if set, must exactly match AI_ACCESS_MODELS.

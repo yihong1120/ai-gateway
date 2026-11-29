@@ -1,7 +1,7 @@
 model_list:
-  # A's vLLM 0.31 / official Gemma 4 12B QAT, reached from B over Tailscale.
+  # Official Gemma 4 12B QAT on vLLM, reached through the private model endpoint.
   # The upstream ID is a compatibility alias retained from ExLlamaV3.
-  # See docs/gemma4-remote-inference.md. Combined context is 262144.
+  # See docs/gemma4-remote-inference.md. Combined context is 131072.
   - model_name: gemma-4-12b
     litellm_params:
       model: openai/gemma-4-12B-it-exl3-4.00bpw_mul1
@@ -14,14 +14,34 @@ model_list:
       output_cost_per_token: 0
     model_info:
       mode: chat
-      max_tokens: 262144
-      max_input_tokens: 258048
+      max_tokens: 131072
+      max_input_tokens: 131071
       max_output_tokens: 4096
       supports_vision: false
   # GCP Agent Platform (Vertex AI). Deployment identity and the absolute
   # credential path come from the private service environment.
   # Generation defaults and capabilities come from the provider/LiteLLM.
-  # Vertex pricing comes from LiteLLM's online model cost map.
+  # The 1.111.0 bundled cost map lacks Neon. Keep its Vertex generation
+  # rates available when the online catalog cannot be loaded (USD/token).
+  - model_name: gemini-4-neon
+    litellm_params:
+      model: vertex_ai/gemini-4-neon
+      additional_drop_params: [temperature]
+      vertex_project: os.environ/VERTEX_PROJECT
+      vertex_location: os.environ/VERTEX_LOCATION
+      vertex_credentials: os.environ/VERTEX_CREDENTIALS
+    model_info:
+      mode: chat
+      input_cost_per_token: 0.000003
+      output_cost_per_token: 0.000015
+      cache_read_input_token_cost: 0.00000015
+      input_cost_per_token_priority: 0.0000054
+      output_cost_per_token_priority: 0.000027
+      cache_read_input_token_cost_priority: 0.00000027
+      input_cost_per_token_batches: 0.0000015
+      output_cost_per_token_batches: 0.0000075
+      cache_read_input_token_cost_batches: 0.000000075
+      regional_endpoint_uplift_multiplier: 1.1
   - model_name: gemini-4-hydrogen
     litellm_params:
       model: vertex_ai/gemini-4-hydrogen

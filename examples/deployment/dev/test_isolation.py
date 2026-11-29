@@ -4,6 +4,8 @@ import asyncio
 import importlib.util
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -17,6 +19,13 @@ from examples.ai_usage.adapters.webui import install_webui_usage
 from examples.deployment.dev import run
 from examples.deployment.dev import verify
 from examples.deployment.dev.app import dev_role
+
+
+def test_relay_entrypoint_loads_without_site_packages():
+    subprocess.run(
+        [sys.executable, '-S', '-m', 'examples.deployment.dev.run', 'relay', '--help'],
+        cwd=run.ROOT, env={**os.environ, 'PYTHONPATH': ''}, check=True, capture_output=True,
+    )
 
 
 @pytest.mark.parametrize('claims', [{}, {'dev_roles': []}, {'dev_roles': ['admin']}, {'dev_roles': 'dev-admin'}])

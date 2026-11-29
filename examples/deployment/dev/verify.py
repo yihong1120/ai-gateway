@@ -13,14 +13,15 @@ from pathlib import Path
 from urllib.parse import parse_qs
 from urllib.parse import urlparse
 
+if __package__ in (None, ''):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
 from examples.shared.runtime.modules import ModuleReference
 
 _examples_deployment_dev_run = ModuleReference('examples.deployment.dev.run')
 _httpx = ModuleReference('httpx')
 _yaml = ModuleReference('yaml')
-if __package__ in (None, ''):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-CONFIG = _examples_deployment_dev_run.attribute('CONFIG')
+CONFIG, ROOT = _examples_deployment_dev_run.attributes('CONFIG', 'ROOT')
 httpx = _httpx.load()
 yaml = _yaml.load()
 
@@ -64,10 +65,27 @@ def main():
         subprocess.run(['systemctl', '--user', 'is-active', '--quiet', unit], check=True)
         subprocess.run(['systemctl', '--user', 'is-enabled', '--quiet', unit], check=True)
     with httpx.Client(timeout=30, trust_env=False, follow_redirects=False) as client:
-        verify_litellm(
-            client, llm['LITELLM_MASTER_KEY'],
-            litellm_config['general_settings']['global_max_parallel_requests'],
+        parallel = litellm_config['general_settings']['global_max_parallel_requests']
+        verify_litellm(client, llm['LITELLM_MASTER_KEY'], parallel)
+        admin_headers = {'Authorization': 'Bearer ' + llm['LITELLM_MASTER_KEY']}
+        keys = client.post(
+            'http://127.0.0.1:14002/v2/key/info', headers=admin_headers, json={
+                'keys': [web['OPENAI_API_KEYS'], web['OFFICIAL_DOCUMENT_LITELLM_API_KEY']],
+            },
         )
+        keys.raise_for_status()
+        budgets = client.post(
+            'http://127.0.0.1:14002/budget/info', headers=admin_headers, json={
+                'budgets': [litellm_config['litellm_settings']['max_end_user_budget_id']],
+            },
+        )
+        budgets.raise_for_status()
+        key_rows = keys.json()['info']
+        budget_rows = budgets.json()
+        assert {row['key_alias'] for row in key_rows} == {'dev-chat', 'dev-documents'}
+        assert len(budget_rows) == 1
+        for row in [*key_rows, *budget_rows]:
+            assert (row['max_parallel_requests'], row['max_budget'], row['budget_duration']) == (parallel, 1, '1d')
         r = client.get('http://127.0.0.1:18082/health')
         assert r.status_code == 200 and r.headers['X-AI-Environment'] == 'dev'
         assert client.get('http://127.0.0.1:18082/').status_code == 200
@@ -100,11 +118,16 @@ async def main():
 asyncio.run(main())
 '''
         output = subprocess.check_output(
-            [Path.home() / '.conda/envs/webui_env/bin/python', '-c', script],
-            cwd=Path(__file__).parent, env={**os.environ, 'PYTHONNOUSERSITE': '1'}, text=True,
+            ['python', '-c', script], cwd=ROOT,
+            env={**os.environ, 'PATH': web['PATH'], 'PYTHONNOUSERSITE': '1'}, text=True,
         )
         identity = json.loads(output.strip().splitlines()[-1])
         headers = {'Authorization': 'Bearer ' + identity['token']}
+        capacity = client.get('http://127.0.0.1:18082/agents/capacity', headers=headers)
+        capacity.raise_for_status()
+        limits = capacity.json()
+        assert limits['company_agent']['limit'] == parallel and limits['models']['limit'] == parallel
+        assert limits['ocr']['limit'] == int(web['OCR_MAX_CONCURRENT_REQUESTS'])
         banners = client.get('http://127.0.0.1:18082/api/v1/configs/banners', headers=headers)
         assert banners.status_code == 200
         expected_banners = {

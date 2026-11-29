@@ -63,7 +63,7 @@ def test_dev_policies_preserve_every_catalog_route_and_rate():
     original = yaml.safe_load(catalog_path.read_text())
     dev = setup.litellm_config()
     assert dev['model_list'] == original['model_list']
-    assert dev['general_settings'] == {**original['general_settings'], 'global_max_parallel_requests': 2}
+    assert dev['general_settings'] == {**original['general_settings'], 'global_max_parallel_requests': 8}
     assert dev['litellm_settings'] == {
         **original['litellm_settings'], 'max_end_user_budget_id': 'openwebui-dev-daily-usd-1',
     }
@@ -71,8 +71,35 @@ def test_dev_policies_preserve_every_catalog_route_and_rate():
         k: v for k, v in original.items() if k not in ('general_settings', 'litellm_settings')
     }
     dev['general_settings']['global_max_parallel_requests'] = 999
-    assert setup.litellm_config()['general_settings']['global_max_parallel_requests'] == 2
+    assert setup.litellm_config()['general_settings']['global_max_parallel_requests'] == 8
     assert yaml.safe_load(catalog_path.read_text()) == original
+
+
+def test_gemini_neon_uses_vertex_credentials_and_provider_generation_defaults():
+    routes = [r for r in setup.litellm_config()['model_list'] if r['model_name'] == 'gemini-4-neon']
+    assert len(routes) == 1
+    assert routes[0]['litellm_params'] == {
+        'model': 'vertex_ai/gemini-4-neon',
+        'additional_drop_params': ['temperature'],
+        'vertex_project': 'os.environ/VERTEX_PROJECT',
+        'vertex_location': 'os.environ/VERTEX_LOCATION',
+        'vertex_credentials': 'os.environ/VERTEX_CREDENTIALS',
+    }
+
+
+@pytest.mark.parametrize(
+    'suffix,rates', [
+        ('', (3, 15, 0.15)),
+        ('_priority', (5.4, 27, 0.27)),
+        ('_batches', (1.5, 7.5, 0.075)),
+    ],
+)
+def test_gemini_neon_route_carries_vertex_prices_for_offline_use(suffix, rates):
+    route = next(r for r in setup.litellm_config()['model_list'] if r['model_name'] == 'gemini-4-neon')
+    keys = ('input_cost_per_token', 'output_cost_per_token', 'cache_read_input_token_cost')
+    info = route['model_info']
+    assert [info[key + suffix] * 1_000_000 for key in keys] == pytest.approx(rates)
+    assert info['regional_endpoint_uplift_multiplier'] == 1.1
 
 
 def test_dev_overlay_preserves_duplicate_model_routes(tmp_path, monkeypatch):
@@ -105,6 +132,18 @@ def test_dev_model_environment_excludes_production_management_and_database_crede
     assert values['LOCAL_MODEL_API_BASE'] == 'http://production.test/v1'
 
 
+@pytest.mark.parametrize('override', [None, '', 'http://127.0.0.1:28888/search'])
+def test_webui_environment_projects_optional_dev_search_route(override):
+    shared = 'http://127.0.0.1:8888/search'
+    source = {'SEARXNG_QUERY_URL': shared, 'WEB_SEARCH_ENGINE': 'searxng'}
+    if override is not None:
+        source['SEARXNG_DEV_QUERY_URL'] = override
+    assert setup.webui_environment(source) == {
+        'SEARXNG_QUERY_URL': override or shared, 'WEB_SEARCH_ENGINE': 'searxng',
+    }
+    assert source['SEARXNG_QUERY_URL'] == shared
+
+
 def test_nested_provider_references_are_selected_without_unrelated_configuration():
     config = {
         'model_list': [{
@@ -130,7 +169,7 @@ def test_template_covers_model_environment_and_litellm_versioned_environment():
     }
     project = tomllib.loads((setup.ROOT / 'pyproject.toml').read_text())
     assert 'litellm[proxy]==' + setup.LITELLM_VERSION in project['dependency-groups']['litellm']
-    assert setup.LITELLM_VERSION == '1.109.1'
+    assert setup.LITELLM_VERSION == '1.111.0'
 
 
 @pytest.mark.parametrize('dev_endpoint', [None, ''])
@@ -191,7 +230,10 @@ def prisma_runtime(tmp_path, monkeypatch):
     source = tmp_path / 'litellm/proxy/db/prisma_client.py'
     source.parent.mkdir(parents=True)
     source.write_text('        prisma_client._Prisma__engine = engine\n')
-    versions = {'litellm': '1.109.1', 'prisma': '0.15.0'}
+    source.with_name('prisma_engine.py').write_text(
+        '    from prisma.builder import dumps\n        **client._http_config,\n',
+    )
+    versions = {'litellm': '1.111.0', 'prisma': '0.15.0'}
     monkeypatch.setattr(sys, 'prefix', str(tmp_path))
     monkeypatch.setattr(importlib.metadata, 'version', versions.__getitem__)
     monkeypatch.setattr(
@@ -203,12 +245,20 @@ def prisma_runtime(tmp_path, monkeypatch):
 
 def test_prisma_initialization_is_idempotent_and_returns_schema(prisma_runtime, capsys):
     source, _ = prisma_runtime
+    wheel_cache_file = source.with_name('cached_prisma_client.py')
+    wheel_cache_file.hardlink_to(source)
+    original = wheel_cache_file.read_bytes()
     exec(setup.PRISMA_INITIALIZATION, {})
     patched = source.read_bytes()
     assert patched == b'        prisma_client._engine = engine\n'
+    assert wheel_cache_file.read_bytes() == original
+    engine = source.with_name('prisma_engine.py')
+    patched_engine = engine.read_bytes()
+    assert patched_engine == b'    from prisma._builder import dumps\n        http_config=client._http_config,\n'
     assert capsys.readouterr().out.strip() == str(source.parent.parent / 'schema.prisma')
     exec(setup.PRISMA_INITIALIZATION, {})
     assert source.read_bytes() == patched
+    assert engine.read_bytes() == patched_engine
     assert capsys.readouterr().out.strip() == str(source.parent.parent / 'schema.prisma')
 
 
@@ -244,6 +294,16 @@ def test_prisma_initialization_rejects_unknown_source_without_writing(prisma_run
     with pytest.raises(RuntimeError, match='Unexpected LiteLLM Prisma engine implementation'):
         exec(setup.PRISMA_INITIALIZATION, {})
     assert source.read_text() == source_text
+
+
+def test_prisma_initialization_validates_both_files_before_modifying_either(prisma_runtime):
+    source, _ = prisma_runtime
+    engine = source.with_name('prisma_engine.py')
+    engine.write_text('    from prisma.builder import dumps\n        other_http_config,\n')
+    before = (source.read_bytes(), engine.read_bytes())
+    with pytest.raises(RuntimeError, match='Unexpected LiteLLM Prisma engine implementation in prisma_engine.py'):
+        exec(setup.PRISMA_INITIALIZATION, {})
+    assert (source.read_bytes(), engine.read_bytes()) == before
 
 
 def test_setup_initializes_prisma_only_inside_selected_litellm_environment(tmp_path, monkeypatch):

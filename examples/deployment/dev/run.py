@@ -9,11 +9,10 @@ import sys
 from pathlib import Path
 from urllib.parse import urlparse
 
-import uvicorn
-
 from examples.shared.runtime.modules import ModuleReference
 
 _litellm = ModuleReference('litellm')
+_uvicorn = ModuleReference('uvicorn')
 
 ROOT = Path(__file__).resolve().parents[3]
 CONFIG = Path.home() / '.config/ai-gateway-dev'
@@ -100,12 +99,12 @@ def main():
         ]
         run_server()
     elif service == 'ai-access':
-        uvicorn.run(
+        _uvicorn.load().run(
             'examples.company_ai_access.app:create_app', factory=True,
             host='127.0.0.1', port=18083, workers=1, proxy_headers=False,
         )
     else:
-        uvicorn.run(
+        _uvicorn.load().run(
             'examples.deployment.dev.app:create_app', factory=True,
             host='127.0.0.1', port=18082, workers=1, proxy_headers=True,
             forwarded_allow_ips='127.0.0.1', ws_per_message_deflate=False,

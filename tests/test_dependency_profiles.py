@@ -62,7 +62,9 @@ class DependencyProfileTests(unittest.TestCase):
 
     def test_litellm_runtime_is_explicit_and_cannot_mix_with_applications(self):
         selected = self.selected('--only-group', 'litellm')
-        self.assertEqual(selected['litellm'], '1.109.1')
+        self.assertEqual(selected['litellm'], '1.111.0')
+        self.assertEqual(selected['litellm-proxy-extras'], '0.4.118.post1')
+        self.assertEqual(selected['google-genai'], '1.75.0')
         self.assertEqual(selected['prisma'], '0.15.0')
         self.assertEqual(selected['psycopg'], '3.3.4')
         result = subprocess.run(
