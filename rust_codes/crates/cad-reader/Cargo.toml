@@ -1,0 +1,11 @@
+[package]
+name = "cad-reader"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+acadrust = {version = "=0.6.8", default-features = false}
+anyhow = "1"
+serde_json = "1"
+unicode-casefold = "0.2"

@@ -1,0 +1,16 @@
+CREATE TABLE "user"(id text PRIMARY KEY,role text NOT NULL,oauth json);
+CREATE TABLE config(key text PRIMARY KEY,value json NOT NULL);
+CREATE TABLE model(id text PRIMARY KEY,user_id text,base_model_id text,is_active bool);
+CREATE TABLE function(id text PRIMARY KEY,type text,is_active bool);
+CREATE TABLE "group"(id text PRIMARY KEY,parent_group_id text REFERENCES "group");
+CREATE TABLE group_member(user_id text,group_id text REFERENCES "group");
+CREATE TABLE access_grant(resource_type text,resource_id text,principal_type text,principal_id text,permission text);
+CREATE TABLE chat(id text PRIMARY KEY,user_id text,title text,chat json,meta json,archived bool,pinned bool,created_at bigint,updated_at bigint,current_message_id text);
+CREATE TABLE chat_message(id text PRIMARY KEY,chat_id text REFERENCES chat,user_id text,role text,parent_id text,content json,model_id text,done bool,files json,data json,created_at bigint,updated_at bigint,context_summary text,output json);
+CREATE TABLE file(id text PRIMARY KEY,user_id text,filename text,path text,data json,meta json,created_at bigint,updated_at bigint);
+INSERT INTO "user" VALUES ('alice','user','{"oidc":{"sub":"subject-a"}}'),('bob','user','{"oidc":{"sub":"subject-b"}}'),('waiting','pending','{"oidc":{"sub":"pending"}}');
+INSERT INTO function VALUES('company_work_assistant','pipe',true);
+INSERT INTO model VALUES('company_work_assistant','owner','base',true),('base','owner',NULL,true);
+INSERT INTO "group" VALUES('parent',NULL),('child','parent');
+INSERT INTO group_member VALUES ('alice','child');
+INSERT INTO access_grant VALUES ('model','company_work_assistant','group','parent','read'),('model','base','user','alice','read');

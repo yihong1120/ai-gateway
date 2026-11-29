@@ -1,0 +1,33 @@
+[package]
+name = "visionnaire-chat"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+document-workflow={path="../document-workflow",features=["catalog","semantic"]}
+webui-identity={path="../webui-identity"}
+futures-util = "0.3"
+subtle = "2"
+ai-usage={path="../ai-usage"}
+anyhow = "1"
+axum = { version = "0.8", features = ["multipart"] }
+serde = { version="1", features=["derive"] }
+serde_json = "1"
+tokio = {version="1",features=["full"]}
+sqlx = {version="0.8",default-features=false,features=["postgres","runtime-tokio-rustls","json"]}
+uuid = {version="1",features=["v4","v5","serde"]}
+sha2 = "0.10"
+fs2 = "0.4"
+percent-encoding="2"
+url="2"
+reqwest={version="0.12",default-features=false,features=["rustls-tls-native-roots","stream"]}
+gateway-oidc={path="../oidc"}
+company-ai-protocol={path="../company-ai-protocol"}
+company-agent={path="../company-agent",default-features=false}
+ring="0.17"
+libc="0.2"
+object_store={version="0.12.5",default-features=false,features=["aws","gcp","azure"]}
+futures="0.3"
+tempfile="3"
+base64="0.22"

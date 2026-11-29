@@ -17,6 +17,8 @@ repos:
     rev: v6.0.0
     hooks:
     -   id: trailing-whitespace
+        # EIP import/export parity is checked byte for byte, including spaces inside CSV fields.
+        exclude: ^rust_codes/crates/document-workflow/tests/fixtures/calendar-(input|eip)\.csv$
     -   id: end-of-file-fixer
     -   id: check-yaml
     -   id: debug-statements

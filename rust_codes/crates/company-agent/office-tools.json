@@ -1,0 +1,289 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "create_word",
+      "description": "建立 DOCX 草稿",
+      "parameters": {
+        "$defs": {
+          "Paragraph": {
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "maxLength": 5000,
+                "title": "Text",
+                "type": "string"
+              },
+              "heading": {
+                "default": false,
+                "title": "Heading",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "title": "Paragraph",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "單一檔名，含 .docx；不是路徑，不填 root/path。",
+            "maxLength": 180,
+            "minLength": 6,
+            "pattern": "^[^/\\\\\\x00-\\x1f]+\\.[dD][oO][cC][xX]$",
+            "title": "Name",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "title": "Title",
+            "type": "string"
+          },
+          "paragraphs": {
+            "items": {
+              "$ref": "#/$defs/Paragraph"
+            },
+            "maxItems": 150,
+            "title": "Paragraphs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "paragraphs"
+        ],
+        "title": "Word",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "create_text",
+      "description": "建立文字草稿",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "content": {
+            "maxLength": 100000,
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "content"
+        ],
+        "title": "Text",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "create_slides",
+      "description": "建立 PPTX 草稿",
+      "parameters": {
+        "$defs": {
+          "Slide": {
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "maxLength": 80,
+                "title": "Title",
+                "type": "string"
+              },
+              "bullets": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 6,
+                "title": "Bullets",
+                "type": "array"
+              }
+            },
+            "required": [
+              "title",
+              "bullets"
+            ],
+            "title": "Slide",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "單一檔名，含 .pptx；不是路徑。",
+            "maxLength": 180,
+            "minLength": 6,
+            "pattern": "^[^/\\\\\\x00-\\x1f]+\\.[pP][pP][tT][xX]$",
+            "title": "Name",
+            "type": "string"
+          },
+          "slides": {
+            "description": "每頁一個 {title, bullets} 物件。最外層只接受 name、slides；title 必須放在頁面內，不能放在最外層。",
+            "items": {
+              "$ref": "#/$defs/Slide"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "title": "Slides",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "slides"
+        ],
+        "title": "Slides",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "create_spreadsheet",
+      "description": "建立 XLSX 草稿",
+      "parameters": {
+        "$defs": {
+          "SpreadsheetSheet": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "maxLength": 31,
+                "minLength": 1,
+                "pattern": "^[^\\\\/*?:\\[\\]\\x00-\\x1f]+$",
+                "title": "Name",
+                "type": "string"
+              },
+              "rows": {
+                "items": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "maxLength": 5000,
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                "maxItems": 1000,
+                "title": "Rows",
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "rows"
+            ],
+            "title": "SpreadsheetSheet",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "單一檔名，含 .xlsx，例如 result.xlsx；不得加資料夾。結果留在私人工作區，用 inspect_artifact 讀取。",
+            "maxLength": 180,
+            "minLength": 6,
+            "pattern": "^[^/\\\\\\x00-\\x1f]+\\.[xX][lL][sS][xX]$",
+            "title": "Name",
+            "type": "string"
+          },
+          "sheets": {
+            "items": {
+              "$ref": "#/$defs/SpreadsheetSheet"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Sheets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "sheets"
+        ],
+        "title": "Spreadsheet",
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "inspect_artifact",
+      "description": "核對本工作已產製的草稿文字或資料",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "start": {
+            "default": 0,
+            "description": "從零計數的偏移；XLSX 第1列填0、第2列填1。參數名是 start，不是 start_row。",
+            "minimum": 0,
+            "title": "Start",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 20,
+            "description": "讀取列/區塊數；參數名是 limit，不是 row_limit。",
+            "maximum": 50,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "sheet": {
+            "anyOf": [
+              {
+                "maxLength": 31,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "XLSX 精確工作表名稱；未知時省略，取得 sheets 清單後逐張讀取。",
+            "title": "Sheet"
+          }
+        },
+        "required": [
+          "artifact_id"
+        ],
+        "title": "InspectArtifact",
+        "type": "object"
+      }
+    }
+  }
+]

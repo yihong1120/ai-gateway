@@ -1,0 +1,923 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "delegate_eip",
+      "description": "將具體、限定範圍的子任務交給eip Agent，等待結果；每次呼叫有獨立上下文，不授予額外權限。",
+      "parameters": {
+        "properties": {
+          "task": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "context": {
+            "default": "",
+            "maxLength": 12000,
+            "type": "string"
+          },
+          "work_key": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "專責 Office 分工必填：本工作中穩定且唯一的子任務 key，不因重試換名稱。修訂／補做用新 key 並引用前次委派 ID。"
+          },
+          "outputs": {
+            "description": "本次子任務唯一負責產製的檔名；唯讀／統計／審核填 []。data 僅 XLSX；document 僅 DOCX/PPTX/TXT/MD/CSV。專責模式禁止製作清單外檔案。",
+            "items": {
+              "maxLength": 180,
+              "minLength": 1,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+              "type": "string"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "revises_assignments": {
+            "description": "修正先前已 completed 且有產檔的同角色工作時，填真實委派 ID；不是重做已接受成果的許可。尚未完成的工作使用 resolves_assignments。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "requires_evidence": {
+            "description": "依前項統計製作文件時必填真實 evidence_id；伺服器會核對本工作憑據並提供結構化結果。不可猜測或用摘要代替。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "resolves_assignments": {
+            "description": "本次明確補做同角色先前受阻子任務時，填其真實委派呼叫 ID；成功後解除舊阻礙。獨立任務不可填入，不可省略其他未解決工作。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          }
+        },
+        "required": [
+          "task"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "delegate_engineering",
+      "description": "將具體、限定範圍的子任務交給engineering Agent，等待結果；每次呼叫有獨立上下文，不授予額外權限。",
+      "parameters": {
+        "properties": {
+          "task": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "context": {
+            "default": "",
+            "maxLength": 12000,
+            "type": "string"
+          },
+          "work_key": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "專責 Office 分工必填：本工作中穩定且唯一的子任務 key，不因重試換名稱。修訂／補做用新 key 並引用前次委派 ID。"
+          },
+          "outputs": {
+            "description": "本次子任務唯一負責產製的檔名；唯讀／統計／審核填 []。data 僅 XLSX；document 僅 DOCX/PPTX/TXT/MD/CSV。專責模式禁止製作清單外檔案。",
+            "items": {
+              "maxLength": 180,
+              "minLength": 1,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+              "type": "string"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "revises_assignments": {
+            "description": "修正先前已 completed 且有產檔的同角色工作時，填真實委派 ID；不是重做已接受成果的許可。尚未完成的工作使用 resolves_assignments。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "requires_evidence": {
+            "description": "依前項統計製作文件時必填真實 evidence_id；伺服器會核對本工作憑據並提供結構化結果。不可猜測或用摘要代替。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "resolves_assignments": {
+            "description": "本次明確補做同角色先前受阻子任務時，填其真實委派呼叫 ID；成功後解除舊阻礙。獨立任務不可填入，不可省略其他未解決工作。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          }
+        },
+        "required": [
+          "task"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "delegate_research",
+      "description": "將具體、限定範圍的子任務交給research Agent，等待結果；每次呼叫有獨立上下文，不授予額外權限。",
+      "parameters": {
+        "properties": {
+          "task": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "context": {
+            "default": "",
+            "maxLength": 12000,
+            "type": "string"
+          },
+          "work_key": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "專責 Office 分工必填：本工作中穩定且唯一的子任務 key，不因重試換名稱。修訂／補做用新 key 並引用前次委派 ID。"
+          },
+          "outputs": {
+            "description": "本次子任務唯一負責產製的檔名；唯讀／統計／審核填 []。data 僅 XLSX；document 僅 DOCX/PPTX/TXT/MD/CSV。專責模式禁止製作清單外檔案。",
+            "items": {
+              "maxLength": 180,
+              "minLength": 1,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+              "type": "string"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "revises_assignments": {
+            "description": "修正先前已 completed 且有產檔的同角色工作時，填真實委派 ID；不是重做已接受成果的許可。尚未完成的工作使用 resolves_assignments。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "requires_evidence": {
+            "description": "依前項統計製作文件時必填真實 evidence_id；伺服器會核對本工作憑據並提供結構化結果。不可猜測或用摘要代替。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "resolves_assignments": {
+            "description": "本次明確補做同角色先前受阻子任務時，填其真實委派呼叫 ID；成功後解除舊阻礙。獨立任務不可填入，不可省略其他未解決工作。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          }
+        },
+        "required": [
+          "task"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "delegate_knowledge",
+      "description": "將具體、限定範圍的子任務交給knowledge Agent，等待結果；每次呼叫有獨立上下文，不授予額外權限。",
+      "parameters": {
+        "properties": {
+          "task": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "context": {
+            "default": "",
+            "maxLength": 12000,
+            "type": "string"
+          },
+          "work_key": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "專責 Office 分工必填：本工作中穩定且唯一的子任務 key，不因重試換名稱。修訂／補做用新 key 並引用前次委派 ID。"
+          },
+          "outputs": {
+            "description": "本次子任務唯一負責產製的檔名；唯讀／統計／審核填 []。data 僅 XLSX；document 僅 DOCX/PPTX/TXT/MD/CSV。專責模式禁止製作清單外檔案。",
+            "items": {
+              "maxLength": 180,
+              "minLength": 1,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+              "type": "string"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "revises_assignments": {
+            "description": "修正先前已 completed 且有產檔的同角色工作時，填真實委派 ID；不是重做已接受成果的許可。尚未完成的工作使用 resolves_assignments。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "requires_evidence": {
+            "description": "依前項統計製作文件時必填真實 evidence_id；伺服器會核對本工作憑據並提供結構化結果。不可猜測或用摘要代替。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "resolves_assignments": {
+            "description": "本次明確補做同角色先前受阻子任務時，填其真實委派呼叫 ID；成功後解除舊阻礙。獨立任務不可填入，不可省略其他未解決工作。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          }
+        },
+        "required": [
+          "task"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "delegate_document",
+      "description": "將具體、限定範圍的子任務交給document Agent，等待結果；每次呼叫有獨立上下文，不授予額外權限。",
+      "parameters": {
+        "properties": {
+          "task": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "context": {
+            "default": "",
+            "maxLength": 12000,
+            "type": "string"
+          },
+          "work_key": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "專責 Office 分工必填：本工作中穩定且唯一的子任務 key，不因重試換名稱。修訂／補做用新 key 並引用前次委派 ID。"
+          },
+          "outputs": {
+            "description": "本次子任務唯一負責產製的檔名；唯讀／統計／審核填 []。data 僅 XLSX；document 僅 DOCX/PPTX/TXT/MD/CSV。專責模式禁止製作清單外檔案。",
+            "items": {
+              "maxLength": 180,
+              "minLength": 1,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+              "type": "string"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "revises_assignments": {
+            "description": "修正先前已 completed 且有產檔的同角色工作時，填真實委派 ID；不是重做已接受成果的許可。尚未完成的工作使用 resolves_assignments。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "requires_evidence": {
+            "description": "依前項統計製作文件時必填真實 evidence_id；伺服器會核對本工作憑據並提供結構化結果。不可猜測或用摘要代替。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "resolves_assignments": {
+            "description": "本次明確補做同角色先前受阻子任務時，填其真實委派呼叫 ID；成功後解除舊阻礙。獨立任務不可填入，不可省略其他未解決工作。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          }
+        },
+        "required": [
+          "task"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "delegate_data",
+      "description": "將具體、限定範圍的子任務交給data Agent，等待結果；每次呼叫有獨立上下文，不授予額外權限。",
+      "parameters": {
+        "properties": {
+          "task": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "context": {
+            "default": "",
+            "maxLength": 12000,
+            "type": "string"
+          },
+          "work_key": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "專責 Office 分工必填：本工作中穩定且唯一的子任務 key，不因重試換名稱。修訂／補做用新 key 並引用前次委派 ID。"
+          },
+          "outputs": {
+            "description": "本次子任務唯一負責產製的檔名；唯讀／統計／審核填 []。data 僅 XLSX；document 僅 DOCX/PPTX/TXT/MD/CSV。專責模式禁止製作清單外檔案。",
+            "items": {
+              "maxLength": 180,
+              "minLength": 1,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+              "type": "string"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "revises_assignments": {
+            "description": "修正先前已 completed 且有產檔的同角色工作時，填真實委派 ID；不是重做已接受成果的許可。尚未完成的工作使用 resolves_assignments。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "requires_evidence": {
+            "description": "依前項統計製作文件時必填真實 evidence_id；伺服器會核對本工作憑據並提供結構化結果。不可猜測或用摘要代替。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "resolves_assignments": {
+            "description": "本次明確補做同角色先前受阻子任務時，填其真實委派呼叫 ID；成功後解除舊阻礙。獨立任務不可填入，不可省略其他未解決工作。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          }
+        },
+        "required": [
+          "task"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "delegate_reviewer",
+      "description": "將具體、限定範圍的子任務交給reviewer Agent，等待結果；每次呼叫有獨立上下文，不授予額外權限。",
+      "parameters": {
+        "properties": {
+          "task": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "context": {
+            "default": "",
+            "maxLength": 12000,
+            "type": "string"
+          },
+          "work_key": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "專責 Office 分工必填：本工作中穩定且唯一的子任務 key，不因重試換名稱。修訂／補做用新 key 並引用前次委派 ID。"
+          },
+          "outputs": {
+            "description": "本次子任務唯一負責產製的檔名；唯讀／統計／審核填 []。data 僅 XLSX；document 僅 DOCX/PPTX/TXT/MD/CSV。專責模式禁止製作清單外檔案。",
+            "items": {
+              "maxLength": 180,
+              "minLength": 1,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+              "type": "string"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "revises_assignments": {
+            "description": "修正先前已 completed 且有產檔的同角色工作時，填真實委派 ID；不是重做已接受成果的許可。尚未完成的工作使用 resolves_assignments。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "requires_evidence": {
+            "description": "依前項統計製作文件時必填真實 evidence_id；伺服器會核對本工作憑據並提供結構化結果。不可猜測或用摘要代替。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "resolves_assignments": {
+            "description": "本次明確補做同角色先前受阻子任務時，填其真實委派呼叫 ID；成功後解除舊阻礙。獨立任務不可填入，不可省略其他未解決工作。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          }
+        },
+        "required": [
+          "task"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "plan_delivery",
+      "description": "產檔前依使用者明確要求固定檔名、工作表／儲存格、必要文字與統計來源範圍。統計 key 供驗收引用；只登記已知要求，不自訂或猜測需求。已登記後不可改寫。",
+      "parameters": {
+        "properties": {
+          "statistics": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "root": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "sheet": {
+                  "maxLength": 31,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "column": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "start_row": {
+                  "default": 1,
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "end_row": {
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "key": {
+                  "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "root",
+                "path",
+                "sheet",
+                "column",
+                "end_row",
+                "key"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "files": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "maxLength": 180,
+                  "minLength": 1,
+                  "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+                  "type": "string"
+                },
+                "sheet_names": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                "cells": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "sheet": {
+                        "maxLength": 31,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "cell": {
+                        "pattern": "^[A-Z]{1,2}[1-9][0-9]{0,3}$",
+                        "type": "string"
+                      },
+                      "expected": {
+                        "anyOf": [
+                          {
+                            "maxLength": 5000,
+                            "type": "string"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "statistic": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "key": {
+                                "maxLength": 40,
+                                "minLength": 1,
+                                "title": "Key",
+                                "type": "string"
+                              },
+                              "metric": {
+                                "enum": [
+                                  "sum",
+                                  "count",
+                                  "min",
+                                  "max",
+                                  "mean"
+                                ],
+                                "title": "Metric",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "metric"
+                            ],
+                            "title": "Statistic",
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "formula": {
+                        "default": false,
+                        "description": "true 表示精確核對 expected 原公式字串；不是驗證公式計算結果或快取。統計值不可填 true。",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "sheet",
+                      "cell"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                "texts": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "text": {
+                        "description": "統計文字用一個{value}並指定statistic；只有明確要求輸出字面預留符號時，用{{value}}表示字面{value}。",
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "statistic": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "key": {
+                                "maxLength": 40,
+                                "minLength": 1,
+                                "title": "Key",
+                                "type": "string"
+                              },
+                              "metric": {
+                                "enum": [
+                                  "sum",
+                                  "count",
+                                  "min",
+                                  "max",
+                                  "mean"
+                                ],
+                                "title": "Metric",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "metric"
+                            ],
+                            "title": "Statistic",
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      }
+                    },
+                    "required": [
+                      "text"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                "base_source": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "root": {
+                          "maxLength": 100,
+                          "minLength": 1,
+                          "title": "Root",
+                          "type": "string"
+                        },
+                        "path": {
+                          "maxLength": 1000,
+                          "minLength": 1,
+                          "title": "Path",
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "title": "Sha256",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "root",
+                        "path",
+                        "sha256"
+                      ],
+                      "title": "OriginalWorkbook",
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "僅用於明確保留原簿的XLSX修改，填實際已讀來源及SHA；單一來源可省略由伺服器綁定。新建報表填null。工作表規格須符合原簿，不猜別名。"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "maxItems": 30,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "supersede_artifact",
+      "description": "明確指定本工作舊草稿與替代新版的 ID／SHA256。舊版保留稽核，但不再交付；新版須重新審核。使用者要求保留兩版時不要取代。",
+      "parameters": {
+        "properties": {
+          "old_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "old_sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "new_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "new_sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "old_id",
+          "old_sha256",
+          "new_id",
+          "new_sha256"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "validate_delivery",
+      "description": "重新讀取本工作有效成果，以已固定規格及真實統計憑據驗收；失敗時修訂新版，不放寬規格。不代替 reviewer 或本人核准。",
+      "parameters": {
+        "properties": {},
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "complete_job",
+      "description": "提交本工作結果，必須列出所有實際產出並完成要求的審核；缺資料或無法完成須明列 outcome。",
+      "parameters": {
+        "properties": {
+          "outcome": {
+            "description": "completed 僅限本次必要要求全部完成；仍待使用者補充必填資訊用 needs_input，必要來源／權限不可用用 blocked。僅說明缺漏不代表原操作已完成。",
+            "enum": [
+              "completed",
+              "needs_input",
+              "blocked"
+            ],
+            "type": "string"
+          },
+          "missing_inputs": {
+            "description": "本次要求仍需使用者提供的必填資訊，例如會議結束時間；沒有缺漏填空陣列。",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "blockers": {
+            "description": "必要來源無權限、尚未連接或不可用等阻礙；無阻礙填空陣列。不含帳密。",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "summary": {
+            "description": "繁體中文的實際回答正文。主協調的此欄會直接顯示給使用者；子任務的此欄是交回主協調的完整發現。直接寫出具體結論、數值、日期、來源網址與限制，不得只說已查詢、已整理或已完成，也沒有後續步驟補寫正文。需要資料時明列缺少什麼。",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "evidence_requests": {
+            "description": "需要其他來源補證時，交回建議角色、限定的唯讀任務與來源位置；由主協調按原需求決定是否委派，不自動執行。無需補證填空陣列。",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "role": {
+                  "enum": [
+                    "knowledge",
+                    "research",
+                    "eip",
+                    "engineering",
+                    "data",
+                    "document",
+                    "reviewer"
+                  ],
+                  "type": "string"
+                },
+                "task": {
+                  "description": "為回答原問題所需的唯讀查證，不是額外操作授權。",
+                  "maxLength": 4000,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "context": {
+                  "default": "",
+                  "description": "真實來源位置、已知版本及待核對問題；不可包含憑證。",
+                  "maxLength": 12000,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "role",
+                "task"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "artifact_ids": {
+            "description": "工具實際產出的 ID；沒有產出填空陣列，不得猜測路徑或 ID。",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "required": [
+          "outcome",
+          "summary",
+          "artifact_ids"
+        ],
+        "type": "object"
+      }
+    }
+  }
+]

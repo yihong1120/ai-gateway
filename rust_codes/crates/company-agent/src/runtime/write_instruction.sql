@@ -1,0 +1,1 @@
+w.payload::jsonb->>'instruction' ~* '(輸出|匯出|產[生製出]|生成|另存|儲存|寫入|覆寫|覆蓋|建立|製作|製成|交付|轉[換成為]|新增|修改|下載檔|刪除|刪掉|移除|改寫|取代|替換|移動|更名|重新命名|create|generat|writ(e|ing)|sav(e|ing)|export|append|convert|deliver|produc|modif(y|ying)|edit|overwrit|delet|remov|renam|replac|\mmov(e|ing)\M)'

@@ -1,0 +1,43 @@
+[package]
+name = "company-mcp"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+tempfile = "3"
+anyhow = "1"
+axum = "0.8"
+ipnet = "2"
+reqwest = { version = "0.12", default-features = false, features = ["json","rustls-tls","cookies"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+rmcp = { version = "3.12", default-features = false, features = ["server","transport-streamable-http-server"] }
+jsonschema = { version = "0.63", default-features = false }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net","time","process","sync","fs"] }
+sqlx = { version = "0.8", default-features = false, features = ["postgres","runtime-tokio-rustls","json"] }
+unicode-casefold = "0.2"
+ring = "0.17"
+zeroize = { version = "1", features = ["derive"] }
+subtle = "2"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+document-workflow = { path = "../document-workflow" }
+chrono = "0.4"
+csv = "1"
+roxmltree = "0.21"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+calamine = { version = "0.38", features = ["dates"] }
+company-netask = { path = "netask" }
+company-agent = { path = "../company-agent", default-features = false }
+gateway-oidc = { path = "../oidc" }
+
+[dev-dependencies]
+company-agent = { path = "../company-agent", default-features = false, features=["test-fixtures"] }
+company-netask = { path = "netask", features = ["test-fixtures"] }
+fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] }
+tempfile = "3"
+base64 = "0.22"
+jsonwebtoken = { version = "10", features = ["rust_crypto"] }

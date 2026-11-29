@@ -1,0 +1,113 @@
+[package]
+name = "document-workflow"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "prepare-calendar-csv"
+path = "src/main.rs"
+
+[lib]
+crate-type=["rlib","cdylib"]
+
+[features]
+semantic=["dep:unicode-casefold","dep:jsonschema","dep:fancy-regex","dep:zeroize","dep:sha2"]
+python=["semantic","dep:unicode-casefold","dep:pyo3","dep:pyo3-async-runtimes","dep:zeroize","dep:fancy-regex","dep:sha2","tokio/rt-multi-thread"]
+discovery = ["catalog", "dep:company-netask","dep:chrono-tz"]
+catalog = ["dep:libloading","dep:webui-identity", "dep:chrono-tz", "dep:zeroize", "dep:fernet", "dep:libc", "dep:sqlx", "dep:sha2"]
+
+[dependencies]
+libloading={version="0.9",optional=true}
+webui-identity = { path = "../webui-identity", optional = true }
+jsonschema={version="0.63.2",default-features=false,optional=true}
+unicode-casefold = {version="0.2", optional=true}
+fancy-regex = { version = "0.20", optional = true }
+pyo3-async-runtimes={version="0.23",optional=true,features=["tokio-runtime"]}
+pyo3={version="0.23",optional=true,features=["abi3-py311","extension-module"]}
+zeroize = {version="1",features=["derive"],optional=true}
+company-netask = { path = "../company-mcp/netask", optional = true }
+chrono-tz = { version = "0.10", optional = true }
+fernet = { version = "0.2", default-features = false, features = ["rustcrypto"], optional = true }
+sha2 = { version = "0.10", optional = true }
+libc = { version = "0.2", optional = true }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls","postgres","json"], optional = true }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+csv = "1"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+uuid = {version="1",features=["v4","v5"]}
+regex = "1"
+png = "0.18"
+image = {version="0.25", default-features=false, features=["jpeg","png","webp"]}
+pdf-writer = "0.14"
+roxmltree = "0.21"
+unicode-width = "0.2"
+unicode-normalization = "0.1"
+base64 = "0.22"
+clap = { version = "4", features = ["derive"] }
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tempfile = "3"
+tokio = { version = "1", features = ["fs", "process", "rt", "macros", "time", "sync"] }
+
+[[bin]]
+name = "read-document-source"
+path = "src/bin/read_document_source.rs"
+
+[[bin]]
+name = "analysis-records"
+path = "src/bin/analysis_records.rs"
+required-features = ["catalog"]
+
+[[bin]]
+name = "output-receipts"
+path = "src/bin/output_receipts.rs"
+required-features = ["catalog"]
+
+[dev-dependencies]
+company-netask = { path = "../company-mcp/netask", features = ["test-fixtures"] }
+axum = "0.8"
+
+[[bin]]
+name = "document-continuation"
+path = "src/bin/document_continuation.rs"
+required-features = ["catalog"]
+
+[[bin]]
+name = "render-document-word"
+path = "src/bin/render_document_word.rs"
+
+[[bin]]
+name = "eip-discover"
+path = "src/bin/eip_discover.rs"
+required-features = ["discovery"]
+
+[[bin]]
+name = "verify-grounded-document"
+path = "src/bin/verify_grounded_document.rs"
+
+[[bin]]
+name = "eip-scheduler"
+path = "src/bin/eip_scheduler.rs"
+required-features = ["catalog"]
+
+[[bin]]
+name = "eip-automatic-task"
+path = "src/bin/eip_automatic_task.rs"
+required-features = ["catalog"]
+
+[[bin]]
+name = "eip-automatic-batch"
+path = "src/bin/eip_automatic_batch.rs"
+required-features = ["discovery"]
+
+[[bin]]
+name = "read-document-layout"
+path = "src/bin/read_document_layout.rs"
+
+
+[[bin]]
+name = "review-document-calendar"
+path = "src/bin/review_document_calendar.rs"
+required-features = ["semantic"]

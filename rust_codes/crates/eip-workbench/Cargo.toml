@@ -1,0 +1,30 @@
+[package]
+name = "eip-workbench"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+webui-identity={path="../webui-identity"}
+libc="0.2"
+zeroize={version="1",features=["derive"]}
+axum = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive","env"] }
+company-netask = { path = "../company-mcp/netask" }
+document-workflow = { path = "../document-workflow", features = ["discovery","semantic"] }
+reqwest = { version = "0.12", default-features = false, features = ["json","multipart"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }
+base64="0.22"
+rand="0.8"
+sha2="0.10"
+regex="1"
+unicode-normalization="0.1"
+uuid={version="1",features=["v5"]}
+sqlx={version="0.8",default-features=false,features=["runtime-tokio-rustls","postgres"]}
+
+[dev-dependencies]
+company-netask = { path = "../company-mcp/netask", features = ["test-fixtures"] }

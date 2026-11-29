@@ -1,0 +1,40 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "read_count": {
+      "title": "Read Count",
+      "type": "integer"
+    },
+    "first_id": {
+      "title": "First Id",
+      "type": "string"
+    },
+    "last_id": {
+      "title": "Last Id",
+      "type": "string"
+    },
+    "keep_ranges": {
+      "items": {
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "title": "Keep Ranges",
+      "type": "array"
+    },
+    "uncertain": {
+      "title": "Uncertain",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "read_count",
+    "first_id",
+    "last_id",
+    "keep_ranges",
+    "uncertain"
+  ],
+  "title": "EvidenceScan",
+  "type": "object"
+}

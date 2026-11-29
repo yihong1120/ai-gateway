@@ -1,0 +1,1861 @@
+{
+  "roles": {
+    "knowledge": [
+      "read_file",
+      "read_ocr",
+      "read_spreadsheet",
+      "search_files",
+      "understand_image",
+      "complete_assignment"
+    ],
+    "data": [
+      "analyze_spreadsheet",
+      "create_spreadsheet",
+      "create_spreadsheet_report",
+      "edit_spreadsheet",
+      "inspect_artifact",
+      "read_spreadsheet",
+      "complete_assignment"
+    ],
+    "document": [
+      "create_slides",
+      "create_text",
+      "create_word",
+      "edit_artifact_text_run",
+      "edit_text_run",
+      "inspect_artifact",
+      "propose_publish",
+      "read_file",
+      "read_ocr",
+      "read_spreadsheet",
+      "understand_image",
+      "complete_assignment"
+    ],
+    "research": [
+      "fetch_url",
+      "search_web",
+      "complete_assignment"
+    ],
+    "engineering": [
+      "create_cad",
+      "edit_cad_text",
+      "inspect_artifact",
+      "plan_delivery",
+      "read_cad",
+      "read_ocr",
+      "search_files",
+      "understand_image",
+      "complete_assignment"
+    ],
+    "eip": [
+      "eip_attachments",
+      "eip_calendar_detail",
+      "eip_calendar_prepare",
+      "eip_calendar_query",
+      "eip_process_attachments",
+      "eip_query",
+      "eip_read_attachment",
+      "complete_assignment"
+    ],
+    "reviewer": [
+      "analyze_spreadsheet",
+      "inspect_artifact",
+      "read_cad",
+      "read_file",
+      "read_ocr",
+      "read_spreadsheet",
+      "understand_image",
+      "complete_assignment"
+    ]
+  },
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "read_file",
+        "description": "依格式唯讀解析來源：TXT/MD/CSV/PDF/DOCX/PPTX 回傳文字區塊、run 位置及 SHA256。XLSX 直接使用結構化 Excel 解析器，回傳第一工作表 rows/cells、sheets 清單、公式及未驗證快取；start 為零起算列，limit 為列數，只讀前20欄。指定工作表或更多欄用 read_spreadsheet，統計用 analyze_spreadsheet。私人草稿用 inspect_artifact。",
+        "parameters": {
+          "properties": {
+            "root": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "start": {
+              "default": 0,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "limit": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "root",
+            "path"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "read_ocr",
+        "description": "本機 PaddleOCR 逐頁辨識 PDF／PNG／JPEG，分頁回傳版面文字及位置、來源 SHA256。同頁本工作快取；不作完整視覺或工程尺寸判讀。不重試失敗 OCR。",
+        "parameters": {
+          "properties": {
+            "root": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "page": {
+              "default": 1,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "start": {
+              "default": 0,
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "limit": {
+              "default": 3,
+              "maximum": 3,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "root",
+            "path"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "read_spreadsheet",
+        "description": "分頁讀取 XLSX 儲存格及位置、工作表清單和來源版本；公式與快取值分開標示，不計算公式。",
+        "parameters": {
+          "properties": {
+            "root": {
+              "description": "已授權的來源根目錄別名，不是 artifact ID。",
+              "type": "string"
+            },
+            "path": {
+              "description": "來源 XLSX 相對路徑；新建私人草稿不在此處，請改用 inspect_artifact。",
+              "type": "string"
+            },
+            "sheet": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "精確工作表名稱，不能填序號或多個名稱。未知時省略/null，先讀回傳 sheets 清單，再逐張讀取。"
+            },
+            "start_row": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "row_limit": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "column_limit": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "root",
+            "path"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "search_files",
+        "description": "在授權根目錄搜尋檔名或全文字面片段；搜尋不是語意完整索引，有掃描上限。",
+        "parameters": {
+          "properties": {
+            "root": {
+              "type": "string"
+            },
+            "query": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "mode": {
+              "default": "name",
+              "enum": [
+                "name",
+                "content"
+              ],
+              "type": "string"
+            },
+            "limit": {
+              "default": 10,
+              "maximum": 30,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "root",
+            "query"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "understand_image",
+        "description": "以本人 LiteLLM 額度分析來源圖片或 PDF 指定單頁的語意、物件、版面及可見問題；每次 1 頁、每工作最多 6 種問題。同頁文字擷取優先本地 read_ocr；不聲稱整份讀完或工程安全驗證。",
+        "parameters": {
+          "properties": {
+            "root": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "page": {
+              "default": 1,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "question": {
+              "maxLength": 1500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "model_profile": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "依圖片問題難度與成本，自行選擇可用清單中支援圖片的模型設定名稱。"
+            }
+          },
+          "required": [
+            "root",
+            "path",
+            "question"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "complete_assignment",
+        "description": "提交本次子任務結果並交回主協調；只列實際產出，不代替審核或批准存檔。",
+        "parameters": {
+          "properties": {
+            "outcome": {
+              "description": "completed 僅限本次必要要求全部完成；仍待使用者補充必填資訊用 needs_input，必要來源／權限不可用用 blocked。僅說明缺漏不代表原操作已完成。",
+              "enum": [
+                "completed",
+                "needs_input",
+                "blocked"
+              ],
+              "type": "string"
+            },
+            "missing_inputs": {
+              "description": "本次要求仍需使用者提供的必填資訊，例如會議結束時間；沒有缺漏填空陣列。",
+              "items": {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 30,
+              "type": "array"
+            },
+            "blockers": {
+              "description": "必要來源無權限、尚未連接或不可用等阻礙；無阻礙填空陣列。不含帳密。",
+              "items": {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 30,
+              "type": "array"
+            },
+            "summary": {
+              "description": "繁體中文的實際回答正文。主協調的此欄會直接顯示給使用者；子任務的此欄是交回主協調的完整發現。直接寫出具體結論、數值、日期、來源網址與限制，不得只說已查詢、已整理或已完成，也沒有後續步驟補寫正文。需要資料時明列缺少什麼。",
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "evidence_requests": {
+              "description": "需要其他來源補證時，交回建議角色、限定的唯讀任務與來源位置；由主協調按原需求決定是否委派，不自動執行。無需補證填空陣列。",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "role": {
+                    "enum": [
+                      "knowledge",
+                      "research",
+                      "eip",
+                      "engineering",
+                      "data",
+                      "document",
+                      "reviewer"
+                    ],
+                    "type": "string"
+                  },
+                  "task": {
+                    "description": "為回答原問題所需的唯讀查證，不是額外操作授權。",
+                    "maxLength": 4000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "context": {
+                    "default": "",
+                    "description": "真實來源位置、已知版本及待核對問題；不可包含憑證。",
+                    "maxLength": 12000,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role",
+                  "task"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "artifact_ids": {
+              "description": "工具實際產出的 ID；沒有產出填空陣列，不得猜測路徑或 ID。",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            }
+          },
+          "required": [
+            "outcome",
+            "summary",
+            "artifact_ids"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "analyze_spreadsheet",
+        "description": "對 XLSX 指定工作表的一欄和列範圍計算數值 count/sum/min/max/mean；排除公式、文字、日期和布林，不執行程式。",
+        "parameters": {
+          "properties": {
+            "root": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "sheet": {
+              "maxLength": 31,
+              "minLength": 1,
+              "type": "string"
+            },
+            "column": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "start_row": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "end_row": {
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "root",
+            "path",
+            "sheet",
+            "column",
+            "end_row"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "create_spreadsheet",
+        "description": "建立可編輯 XLSX 草稿，使用具型別的列和儲存格；所有字串都是文字，不建立公式，最多 20 表、每表 1000 列/100 欄、總 50000 格。不寫 NAS。",
+        "parameters": {
+          "properties": {
+            "name": {
+              "description": "單一檔名，含 .xlsx，例如 result.xlsx；不得加資料夾。結果留在私人工作區，用 inspect_artifact 讀取。",
+              "maxLength": 180,
+              "minLength": 6,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+\\.[xX][lL][sS][xX]$",
+              "type": "string"
+            },
+            "sheets": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "maxLength": 31,
+                    "minLength": 1,
+                    "pattern": "^[^\\\\/*?:\\[\\]\\x00-\\x1f]+$",
+                    "type": "string"
+                  },
+                  "rows": {
+                    "items": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "maxLength": 5000,
+                            "type": "string"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "maxItems": 100,
+                      "type": "array"
+                    },
+                    "maxItems": 1000,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "name",
+                  "rows"
+                ],
+                "type": "object"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "name",
+            "sheets"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "create_spreadsheet_report",
+        "description": "新建 XLSX 計算報表：明確資料列、另外指定公式及 bar/line 圖表。隔離 LibreOffice 計算並校驗；公式僅同表參照及 + - * /、SUM/AVERAGE/MIN/MAX/COUNT/ROUND/ABS，目標須為資料列中 null 空格。不是來源原簿修改。",
+        "parameters": {
+          "properties": {
+            "name": {
+              "description": "單一檔名，含 .xlsx，例如 result.xlsx；不得加資料夾。結果留在私人工作區，用 inspect_artifact 讀取。",
+              "maxLength": 180,
+              "minLength": 6,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+\\.[xX][lL][sS][xX]$",
+              "type": "string"
+            },
+            "sheets": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "maxLength": 31,
+                    "minLength": 1,
+                    "pattern": "^[^\\\\/*?:\\[\\]\\x00-\\x1f]+$",
+                    "type": "string"
+                  },
+                  "rows": {
+                    "items": {
+                      "items": {
+                        "anyOf": [
+                          {
+                            "maxLength": 5000,
+                            "type": "string"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "maxItems": 100,
+                      "type": "array"
+                    },
+                    "maxItems": 1000,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "name",
+                  "rows"
+                ],
+                "type": "object"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            },
+            "formulas": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "sheet": {
+                    "maxLength": 31,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "cell": {
+                    "pattern": "^[A-Z]{1,2}[1-9][0-9]{0,2}$",
+                    "type": "string"
+                  },
+                  "formula": {
+                    "maxLength": 300,
+                    "minLength": 2,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sheet",
+                  "cell",
+                  "formula"
+                ],
+                "type": "object"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "charts": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "sheet": {
+                    "maxLength": 31,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "bar",
+                      "line"
+                    ],
+                    "type": "string"
+                  },
+                  "title": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "category_column": {
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "value_column": {
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "start_row": {
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "end_row": {
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "anchor": {
+                    "default": "E2",
+                    "pattern": "^[A-Z]{1,2}[1-9][0-9]{0,2}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sheet",
+                  "kind",
+                  "title",
+                  "category_column",
+                  "value_column",
+                  "start_row",
+                  "end_row"
+                ],
+                "type": "object"
+              },
+              "maxItems": 5,
+              "type": "array"
+            }
+          },
+          "required": [
+            "name",
+            "sheets"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "edit_spreadsheet",
+        "description": "指定來源 XLSX 的 SHA256、工作表／儲存格、expected 原值（公式填含 = 原式）、新值；可跨表一次修改最多 100 格，formula=true 才建立受限同表公式，style_from 複製同表既有儲存格樣式。先 read_spreadsheet，另存不覆寫。保留其他封裝部件；公式快取清除等待 Excel 重算，不插刪列、不處理巨集／外連／受保護／陣列公式。",
+        "parameters": {
+          "properties": {
+            "root": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "sha256": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 180,
+              "minLength": 6,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+\\.xlsx$",
+              "type": "string"
+            },
+            "changes": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "sheet": {
+                    "maxLength": 31,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "cell": {
+                    "pattern": "^[A-Z]{1,2}[1-9][0-9]{0,3}$",
+                    "type": "string"
+                  },
+                  "expected": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "formula": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "style_from": {
+                    "anyOf": [
+                      {
+                        "pattern": "^[A-Z]{1,2}[1-9][0-9]{0,3}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "sheet",
+                  "cell",
+                  "expected",
+                  "value"
+                ],
+                "type": "object"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "root",
+            "path",
+            "sha256",
+            "name",
+            "changes"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "inspect_artifact",
+        "description": "分頁讀取本工作產出草稿及 SHA256；參數只有 artifact_id、start、limit、sheet。XLSX start 從0算，不能使用 read_spreadsheet 的 start_row/row_limit。不可讀其他工作或使用者的產出。用來交付前校核，不是批准存檔。",
+        "parameters": {
+          "properties": {
+            "artifact_id": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "start": {
+              "default": 0,
+              "description": "從零計數的偏移；XLSX 第1列填0、第2列填1。參數名是 start，不是 start_row。",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "limit": {
+              "default": 20,
+              "description": "讀取列/區塊數；參數名是 limit，不是 row_limit。",
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "sheet": {
+              "anyOf": [
+                {
+                  "maxLength": 31,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "XLSX 精確工作表名稱；未知時省略，取得 sheets 清單後逐張讀取。"
+            }
+          },
+          "required": [
+            "artifact_id"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "create_slides",
+        "description": "建立 PPTX：最外層只有 name 與 slides，slides 每頁為 {title,bullets}；不要新增最外層 title。保守限制每頁文字，交付前仍需視覺校對。",
+        "parameters": {
+          "properties": {
+            "name": {
+              "description": "單一檔名，含 .pptx；不是路徑。",
+              "maxLength": 180,
+              "minLength": 6,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+\\.[pP][pP][tT][xX]$",
+              "type": "string"
+            },
+            "slides": {
+              "description": "每頁一個 {title, bullets} 物件。最外層只接受 name、slides；title 必須放在頁面內，不能放在最外層。",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "title": {
+                    "maxLength": 80,
+                    "type": "string"
+                  },
+                  "bullets": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 6,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "title",
+                  "bullets"
+                ],
+                "type": "object"
+              },
+              "maxItems": 30,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "name",
+            "slides"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "create_text",
+        "description": "建立 UTF-8 txt/md/csv 草稿；不寫 NAS。",
+        "parameters": {
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "content": {
+              "maxLength": 100000,
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "content"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "create_word",
+        "description": "建立新的可編輯 DOCX 草稿；不改原檔，不寫 NAS。",
+        "parameters": {
+          "properties": {
+            "name": {
+              "description": "單一檔名，含 .docx；不是路徑，不填 root/path。",
+              "maxLength": 180,
+              "minLength": 6,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+\\.[dD][oO][cC][xX]$",
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "paragraphs": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "text": {
+                    "maxLength": 5000,
+                    "type": "string"
+                  },
+                  "heading": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "type": "object"
+              },
+              "maxItems": 150,
+              "type": "array"
+            }
+          },
+          "required": [
+            "name",
+            "title",
+            "paragraphs"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "edit_artifact_text_run",
+        "description": "修訂本工作已產生的 DOCX/PPTX 草稿；先 inspect_artifact 取得 SHA256 及精確 run。只改一個 run。沿用相同檔名時建立新ID版本並原子取代舊草稿，舊版保留稽核；不同核准檔名則保留兩版交付。新版須重新審核，不覆寫來源或其他工作。",
+        "parameters": {
+          "properties": {
+            "replacement": {
+              "description": "單一文字run的替換文字，不接受CR、LF換行或tab。多段內容另製新版；不要在此欄新增段落。",
+              "maxLength": 5000,
+              "type": "string"
+            },
+            "artifact_id": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "sha256": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            "location": {
+              "description": "inspect_artifact 的 blocks[].runs[].location，不是段落位置。",
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "expected": {
+              "maxLength": 5000,
+              "type": "string"
+            },
+            "name": {
+              "description": "單一 .docx/.pptx 檔名；沿用原交付檔名時建立新ID並取代舊稿，不同已核准檔名保留兩版。",
+              "maxLength": 180,
+              "minLength": 6,
+              "type": "string"
+            }
+          },
+          "required": [
+            "replacement",
+            "artifact_id",
+            "sha256",
+            "location",
+            "expected",
+            "name"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "edit_text_run",
+        "description": "使用 read_file 回傳的精確 run 位置和版本修改 DOCX/PPTX，另存草稿；不重建其他內容。",
+        "parameters": {
+          "properties": {
+            "replacement": {
+              "description": "單一文字run的替換文字，不接受CR、LF換行或tab。多段內容另製新版；不要在此欄新增段落。",
+              "maxLength": 5000,
+              "type": "string"
+            },
+            "root": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "sha256": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            "location": {
+              "type": "string"
+            },
+            "expected": {
+              "maxLength": 5000,
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "replacement",
+            "root",
+            "path",
+            "sha256",
+            "location",
+            "expected",
+            "name"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "propose_publish",
+        "description": "提出將本次草稿存到授權位置的申請，必須本人在模型之外確認才寫入，禁止覆寫。",
+        "parameters": {
+          "properties": {
+            "artifact_id": {
+              "type": "string"
+            },
+            "root": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "artifact_id",
+            "root",
+            "path"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "fetch_url",
+        "description": "用 Tavily 擷取一個公開網頁的文字，最多 12000 字元；不登入、不抓內網。",
+        "parameters": {
+          "properties": {
+            "url": {
+              "description": "單一公開 HTTP(S) 網頁，不可指定內網、NAS、EIP、登入或帶憑證的連結。",
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "search_web",
+        "description": "以 Tavily 基本搜尋查詢公開網路，最多五筆含來源網址的摘要；不代表已讀全文。",
+        "parameters": {
+          "properties": {
+            "query": {
+              "description": "公開網路查詢詞；不要放入密碼、個資、NAS 路徑或未授權外送的公司文件內容。",
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            "count": {
+              "default": 5,
+              "maximum": 5,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "create_cad",
+        "description": "產生全新、可編輯 2D DXF 草稿（線／圓／文字），必須指定 mm 或 m。不是 DWG 轉檔，不重建原圖，不寫 NAS。",
+        "parameters": {
+          "properties": {
+            "name": {
+              "maxLength": 180,
+              "minLength": 5,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+\\.[dD][xX][fF]$",
+              "type": "string"
+            },
+            "units": {
+              "enum": [
+                "mm",
+                "m"
+              ],
+              "type": "string"
+            },
+            "entities": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "line",
+                      "circle",
+                      "text"
+                    ],
+                    "type": "string"
+                  },
+                  "layer": {
+                    "default": "0",
+                    "maxLength": 80,
+                    "minLength": 1,
+                    "pattern": "^[^<>/\\\\\":;?*|=,\\x00-\\x1f]+$",
+                    "type": "string"
+                  },
+                  "point": {
+                    "items": {
+                      "maximum": 1000000000.0,
+                      "minimum": -1000000000.0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "end": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "maximum": 1000000000.0,
+                          "minimum": -1000000000.0,
+                          "type": "number"
+                        },
+                        "maxItems": 2,
+                        "minItems": 2,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "radius": {
+                    "anyOf": [
+                      {
+                        "exclusiveMinimum": 0,
+                        "maximum": 1000000000.0,
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "text": {
+                    "default": "",
+                    "maxLength": 500,
+                    "pattern": "^[^\\x00-\\x1f]*$",
+                    "type": "string"
+                  },
+                  "height": {
+                    "default": 2.5,
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000.0,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "point"
+                ],
+                "type": "object"
+              },
+              "maxItems": 500,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "name",
+            "units",
+            "entities"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "edit_cad_text",
+        "description": "只對簡單 R2018 ASCII DXF 的 TEXT 圖元做 SHA256／handle／原文精確修改並另存草稿。須先 read_cad；拒絕 DWG、外參、複雜圖塊及附加資料；不是整圖無損編輯。",
+        "parameters": {
+          "properties": {
+            "root": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "sha256": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            "handle": {
+              "pattern": "^[A-Fa-f0-9]{1,16}$",
+              "type": "string"
+            },
+            "expected": {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "replacement": {
+              "maxLength": 1000,
+              "pattern": "^[^\\x00-\\x1f]*$",
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 180,
+              "minLength": 5,
+              "pattern": "^[^/\\\\\\x00-\\x1f]+\\.[dD][xX][fF]$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "root",
+            "path",
+            "sha256",
+            "handle",
+            "expected",
+            "replacement",
+            "name"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "plan_delivery",
+        "description": "產檔前依使用者明確要求固定檔名、工作表／儲存格、必要文字與統計來源範圍。統計 key 供驗收引用；只登記已知要求，不自訂或猜測需求。已登記後不可改寫。",
+        "parameters": {
+          "properties": {
+            "statistics": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "root": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "sheet": {
+                    "maxLength": 31,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "column": {
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "start_row": {
+                    "default": 1,
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "end_row": {
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "key": {
+                    "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "root",
+                  "path",
+                  "sheet",
+                  "column",
+                  "end_row",
+                  "key"
+                ],
+                "type": "object"
+              },
+              "maxItems": 20,
+              "type": "array"
+            },
+            "files": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "maxLength": 180,
+                    "minLength": 1,
+                    "pattern": "^[^/\\\\\\x00-\\x1f]+$",
+                    "type": "string"
+                  },
+                  "sheet_names": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 20,
+                    "type": "array"
+                  },
+                  "cells": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "sheet": {
+                          "maxLength": 31,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "cell": {
+                          "pattern": "^[A-Z]{1,2}[1-9][0-9]{0,3}$",
+                          "type": "string"
+                        },
+                        "expected": {
+                          "anyOf": [
+                            {
+                              "maxLength": 5000,
+                              "type": "string"
+                            },
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "statistic": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "key": {
+                                  "maxLength": 40,
+                                  "minLength": 1,
+                                  "title": "Key",
+                                  "type": "string"
+                                },
+                                "metric": {
+                                  "enum": [
+                                    "sum",
+                                    "count",
+                                    "min",
+                                    "max",
+                                    "mean"
+                                  ],
+                                  "title": "Metric",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "metric"
+                              ],
+                              "title": "Statistic",
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "formula": {
+                          "default": false,
+                          "description": "true 表示精確核對 expected 原公式字串；不是驗證公式計算結果或快取。統計值不可填 true。",
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "sheet",
+                        "cell"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "type": "array"
+                  },
+                  "texts": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "text": {
+                          "description": "統計文字用一個{value}並指定statistic；只有明確要求輸出字面預留符號時，用{{value}}表示字面{value}。",
+                          "maxLength": 500,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "statistic": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "key": {
+                                  "maxLength": 40,
+                                  "minLength": 1,
+                                  "title": "Key",
+                                  "type": "string"
+                                },
+                                "metric": {
+                                  "enum": [
+                                    "sum",
+                                    "count",
+                                    "min",
+                                    "max",
+                                    "mean"
+                                  ],
+                                  "title": "Metric",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "metric"
+                              ],
+                              "title": "Statistic",
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        }
+                      },
+                      "required": [
+                        "text"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "type": "array"
+                  },
+                  "base_source": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "root": {
+                            "maxLength": 100,
+                            "minLength": 1,
+                            "title": "Root",
+                            "type": "string"
+                          },
+                          "path": {
+                            "maxLength": 1000,
+                            "minLength": 1,
+                            "title": "Path",
+                            "type": "string"
+                          },
+                          "sha256": {
+                            "pattern": "^[a-f0-9]{64}$",
+                            "title": "Sha256",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "root",
+                          "path",
+                          "sha256"
+                        ],
+                        "title": "OriginalWorkbook",
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "僅用於明確保留原簿的XLSX修改，填實際已讀來源及SHA；單一來源可省略由伺服器綁定。新建報表填null。工作表規格須符合原簿，不猜別名。"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "maxItems": 30,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "read_cad",
+        "description": "在隔離環境分頁讀取 DWG／DXF 結構、文字、圖層、圖元及 SHA256。limit 最大 10，建議省略使用預設值；start 使用 next_start 續頁，不能擴大 limit。非視覺判圖，未知物件／外參不完整；先 summary 再依 view/query 取所需內容。",
+        "parameters": {
+          "properties": {
+            "root": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "view": {
+              "default": "summary",
+              "enum": [
+                "summary",
+                "texts",
+                "layers",
+                "entities"
+              ],
+              "type": "string"
+            },
+            "query": {
+              "default": "",
+              "maxLength": 100,
+              "type": "string"
+            },
+            "start": {
+              "default": 0,
+              "maximum": 200000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "limit": {
+              "default": 10,
+              "description": "CAD 每頁最多 10 筆；可省略。續頁使用回傳的 next_start，不可增加 limit。",
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "root",
+            "path"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "eip_attachments",
+        "description": "用本工作 eip_query 的 handle 查附件清單及可處理 handle；可能更新已讀，不簽核。",
+        "parameters": {
+          "properties": {
+            "handle": {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "handle"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "eip_calendar_detail",
+        "description": "讀取單筆 EIP 行程詳細頁：用本工作 eip_calendar_query 回傳的 handle，取得事項內容及附件名稱與閱讀 handle。詢問詳細內容、會勘事由、地點、出席者或附件時必須讀詳細頁，不能只看清單便說沒有內容。內容足夠時直接回報，需要附件正文才用 eip_read_attachment；唯讀，不修改行程。",
+        "parameters": {
+          "properties": {
+            "handle": {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "handle"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "eip_calendar_prepare",
+        "description": "依使用者明確新增行程需求建立待確認行事曆 CSV。提供主旨、日期、全天或完整起訖時間；缺資料先詢問。尚未寫入，回傳後交 reviewer 檢查 CSV，並引導本人到 /agents 預覽確認才寫入私人行事曆；不分享、不寄信、不自動批准、不修改刪除既有行程。",
+        "parameters": {
+          "properties": {
+            "events": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "subject": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "start_date": {
+                    "description": "YYYY-MM-DD；使用者指定或確認的日期",
+                    "type": "string"
+                  },
+                  "end_date": {
+                    "description": "YYYY-MM-DD；全天多日包含結束當日",
+                    "type": "string"
+                  },
+                  "all_day": {
+                    "description": "使用者指定全天才填 true；不確定時間請先問",
+                    "type": "boolean"
+                  },
+                  "start_time": {
+                    "default": "",
+                    "description": "HH:MM 台北時間；全天留空",
+                    "type": "string"
+                  },
+                  "end_time": {
+                    "default": "",
+                    "description": "HH:MM 台北時間；非全天必填，不自行猜結束時間",
+                    "type": "string"
+                  },
+                  "description": {
+                    "default": "",
+                    "maxLength": 4000,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "subject",
+                  "start_date",
+                  "end_date",
+                  "all_day"
+                ],
+                "type": "object"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "events"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "eip_calendar_query",
+        "description": "查真正 EIP 行事曆清單，含本人可見個人與分享事項。以台北 YYYY-MM-DD 起訖日期查詢，最多 93 天。若有 next_page_handle，沿用起訖日並以 page_handle 讀下一頁；未讀完不得宣稱已檢視全部。只含主旨與時間；詳細內容或附件用單筆 handle 呼叫 eip_calendar_detail；唯讀。",
+        "parameters": {
+          "properties": {
+            "start": {
+              "description": "台北日期 YYYY-MM-DD，含當日",
+              "type": "string"
+            },
+            "end": {
+              "description": "台北日期 YYYY-MM-DD，含當日；最多 93 天",
+              "type": "string"
+            },
+            "page_handle": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-f0-9]{32}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "續頁時填前頁回傳的 next_page_handle，起訖日保持相同；首頁省略。"
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "eip_process_attachments",
+        "description": "下載本工作附件 handle（PDF/DOCX/DOC），同簽核合併分析，各自輸出 PDF／可編輯 Word，合併期限 CSV；使用本人模型額度。沒有期限不產行程。回傳私人下載檔；CSV 在工作台由本人預覽確認才匯入，工具不批准行事曆。不重試失敗處理。",
+        "parameters": {
+          "properties": {
+            "handles": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 1,
+              "type": "array"
+            },
+            "instruction": {
+              "default": "",
+              "maxLength": 4000,
+              "type": "string"
+            },
+            "model_profile": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "依附件內容及指令難度與成本，自行選擇可用清單中的模型設定名稱。"
+            }
+          },
+          "required": [
+            "handles"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "eip_query",
+        "description": "查本人 EIP 待處理 inbox、簽核紀錄 sign、通知 notify、送出 sent，明確日期及頁碼。每筆 view_link 可由本人直接開啟表單內文與附件；要求可點擊查看時查完即回傳連結，不另讀附件。這是公文清單，不是行事曆。需既有綁定；沒有簽核權。",
+        "parameters": {
+          "properties": {
+            "folder": {
+              "enum": [
+                "inbox",
+                "sign",
+                "notify",
+                "sent"
+              ],
+              "type": "string"
+            },
+            "start": {
+              "type": "string"
+            },
+            "end": {
+              "type": "string"
+            },
+            "page": {
+              "default": 0,
+              "maximum": 500,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "folder",
+            "start",
+            "end"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "eip_read_attachment",
+        "description": "只讀附件內容：用附件 handle 讀 PDF/DOCX/DOC 文字，start/next_start 分頁，每次最多 5 區塊。不產製 Word/PDF/CSV。mode=text 讀文字層，空白掃描頁可明確指定 mode=ocr,page 使用本地 OCR。只摘要／比對附件時優先此工具。",
+        "parameters": {
+          "properties": {
+            "handle": {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            },
+            "mode": {
+              "default": "text",
+              "enum": [
+                "text",
+                "ocr"
+              ],
+              "type": "string"
+            },
+            "page": {
+              "default": 1,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "start": {
+              "default": 0,
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "limit": {
+              "default": 5,
+              "maximum": 5,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "handle"
+          ],
+          "type": "object"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,2024 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Visionnaire AI Usage API",
+    "description": "Private current-day personal and tenant-scoped administrator usage.",
+    "version": "1.5.0"
+  },
+  "paths": {
+    "/v1/me/usage/daily": {
+      "get": {
+        "tags": [
+          "ai-usage"
+        ],
+        "summary": "Get My Daily Usage",
+        "description": "Return only the caller's current Taiwan-local daily AI usage.\n\n``record_limit`` controls display volume only.  The budget and model\naggregates are calculated from every retrievable current-day record; a\nclient cannot select another person, date, model, or LiteLLM query field.",
+        "operationId": "get_my_daily_usage_v1_me_usage_daily_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "record_limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 50,
+              "title": "Record Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyUsageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/usage/capabilities": {
+      "get": {
+        "tags": [
+          "ai-usage-admin"
+        ],
+        "summary": "Get Usage Capabilities",
+        "description": "Allow active ordinary users to discover that only personal UI is visible.",
+        "operationId": "get_usage_capabilities_v1_admin_usage_capabilities_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageCapabilities"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/usage/groups": {
+      "get": {
+        "tags": [
+          "ai-usage-admin"
+        ],
+        "summary": "Get Usage Groups",
+        "description": "Return scoped dropdown choices, never the global directory.",
+        "operationId": "get_usage_groups_v1_admin_usage_groups_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageGroupsResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/usage/summary": {
+      "get": {
+        "tags": [
+          "ai-usage-admin"
+        ],
+        "summary": "Get Usage Summary",
+        "description": "Return complete totals without applying any display page limit.",
+        "operationId": "get_usage_summary_v1_admin_usage_summary_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "openwebui",
+                    "official_document",
+                    "company_agent",
+                    "company_ai",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUsageSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/usage/users": {
+      "get": {
+        "tags": [
+          "ai-usage-admin"
+        ],
+        "summary": "Get Usage Users",
+        "description": "Page over current members, including linked accounts with zero usage.",
+        "operationId": "get_usage_users_v1_admin_usage_users_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "openwebui",
+                    "official_document",
+                    "company_agent",
+                    "company_ai",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUsageUsersResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/usage/records": {
+      "get": {
+        "tags": [
+          "ai-usage-admin"
+        ],
+        "summary": "Get Usage Records",
+        "description": "Page over safe accounting details with local display identities.",
+        "operationId": "get_usage_records_v1_admin_usage_records_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "openwebui",
+                    "official_document",
+                    "company_agent",
+                    "company_ai",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUsageRecordsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/usage/unattributed-records": {
+      "get": {
+        "tags": [
+          "ai-usage-admin"
+        ],
+        "summary": "Get Unattributed Records",
+        "description": "View every unallocated accounting event without fabricating an owner.",
+        "operationId": "get_unattributed_records_v1_admin_usage_unattributed_records_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "document_service",
+                    "identity_not_linked",
+                    "system_operation",
+                    "failed_request",
+                    "missing_identity"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "openwebui",
+                    "official_document",
+                    "company_agent",
+                    "company_ai",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnattributedUsageRecordsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AdminUsageRecord": {
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "is_local": {
+            "type": "boolean",
+            "title": "Is Local"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Completion Tokens"
+          },
+          "cache_read_input_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Cache Read Input Tokens"
+          },
+          "total_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Tokens"
+          },
+          "spend_usd": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Spend Usd"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "openwebui",
+              "official_document",
+              "company_agent",
+              "company_ai",
+              "unknown"
+            ],
+            "title": "Source",
+            "default": "unknown"
+          },
+          "billing_scope": {
+            "type": "string",
+            "enum": [
+              "user",
+              "service"
+            ],
+            "title": "Billing Scope",
+            "default": "user"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "username",
+          "display_name",
+          "group_id",
+          "group_name",
+          "started_at",
+          "model",
+          "provider",
+          "is_local",
+          "prompt_tokens",
+          "completion_tokens",
+          "cache_read_input_tokens",
+          "total_tokens",
+          "spend_usd"
+        ],
+        "title": "AdminUsageRecord",
+        "description": "Accounting details with a local user and current group label."
+      },
+      "AdminUsageRecordsResponse": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/UsageRangePeriod"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/UsageSelection"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Page Size"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/UsageCoverage"
+          },
+          "unattributed_totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminUsageRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "selection",
+          "page",
+          "page_size",
+          "total",
+          "has_more",
+          "coverage",
+          "unattributed_totals",
+          "items"
+        ],
+        "title": "AdminUsageRecordsResponse",
+        "description": "Details ordered by timestamp descending, then local user ID."
+      },
+      "AdminUsageSummary": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/UsageRangePeriod"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/UsageSelection"
+          },
+          "user_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "User Count"
+          },
+          "linked_user_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Linked User Count"
+          },
+          "unlinked_user_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Unlinked User Count"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelUsage"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "user_totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "service_totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceUsage"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "attributed_totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "unattributed_totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/UsageCoverage"
+          },
+          "unattributed_categories": {
+            "items": {
+              "$ref": "#/components/schemas/UnattributedCategoryUsage"
+            },
+            "type": "array",
+            "title": "Unattributed Categories"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "selection",
+          "user_count",
+          "linked_user_count",
+          "unlinked_user_count",
+          "totals",
+          "models",
+          "user_totals",
+          "service_totals",
+          "sources",
+          "attributed_totals",
+          "unattributed_totals",
+          "coverage",
+          "unattributed_categories"
+        ],
+        "title": "AdminUsageSummary",
+        "description": "Full selection totals, independent of displayed page sizes."
+      },
+      "AdminUsageUsersResponse": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/UsageRangePeriod"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/UsageSelection"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Page Size"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/UsageCoverage"
+          },
+          "unattributed_totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminUserUsage"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "selection",
+          "page",
+          "page_size",
+          "total",
+          "has_more",
+          "coverage",
+          "unattributed_totals",
+          "items"
+        ],
+        "title": "AdminUsageUsersResponse",
+        "description": "Users ordered by ascending local user ID."
+      },
+      "AdminUserUsage": {
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          },
+          "account_status": {
+            "type": "string",
+            "title": "Account Status"
+          },
+          "ai_identity_linked": {
+            "type": "boolean",
+            "title": "Ai Identity Linked"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageBudget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "user_totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "service_totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceUsage"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "username",
+          "display_name",
+          "group_id",
+          "group_name",
+          "account_status",
+          "ai_identity_linked",
+          "budget",
+          "totals",
+          "user_totals",
+          "service_totals",
+          "sources"
+        ],
+        "title": "AdminUserUsage",
+        "description": "One current member's selected usage; daily budget only for today."
+      },
+      "DailyUsageResponse": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/UsagePeriod"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/UsageBudget"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelUsage"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/UsageRecord"
+            },
+            "type": "array",
+            "title": "Records"
+          },
+          "record_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Record Count"
+          },
+          "records_truncated": {
+            "type": "boolean",
+            "title": "Records Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "budget",
+          "totals",
+          "models",
+          "records",
+          "record_count",
+          "records_truncated"
+        ],
+        "title": "DailyUsageResponse",
+        "description": "Private dashboard payload for the caller's current local day."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ModelUsage": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "is_local": {
+            "type": "boolean",
+            "title": "Is Local"
+          },
+          "requests": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Requests"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Completion Tokens"
+          },
+          "cache_read_input_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Cache Read Input Tokens"
+          },
+          "total_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Tokens"
+          },
+          "spend_usd": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Spend Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "provider",
+          "is_local",
+          "requests",
+          "prompt_tokens",
+          "completion_tokens",
+          "cache_read_input_tokens",
+          "total_tokens",
+          "spend_usd"
+        ],
+        "title": "ModelUsage",
+        "description": "One model's current-day usage without request or prompt contents."
+      },
+      "SourceUsage": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "openwebui",
+              "official_document",
+              "company_agent",
+              "company_ai",
+              "unknown"
+            ],
+            "title": "Source"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "totals"
+        ],
+        "title": "SourceUsage",
+        "description": "Full usage of one application within the selected authorised scope."
+      },
+      "UnattributedCategoryUsage": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "document_service",
+              "identity_not_linked",
+              "system_operation",
+              "failed_request",
+              "missing_identity"
+            ],
+            "title": "Category"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "totals"
+        ],
+        "title": "UnattributedCategoryUsage",
+        "description": "Unallocated costs grouped by an evidence-based reason."
+      },
+      "UnattributedUsageRecord": {
+        "properties": {
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "is_local": {
+            "type": "boolean",
+            "title": "Is Local"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Completion Tokens"
+          },
+          "cache_read_input_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Cache Read Input Tokens"
+          },
+          "total_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Tokens"
+          },
+          "spend_usd": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Spend Usd"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "openwebui",
+              "official_document",
+              "company_agent",
+              "company_ai",
+              "unknown"
+            ],
+            "title": "Source",
+            "default": "unknown"
+          },
+          "billing_scope": {
+            "type": "string",
+            "enum": [
+              "user",
+              "service"
+            ],
+            "title": "Billing Scope",
+            "default": "user"
+          },
+          "accounting_id": {
+            "type": "string",
+            "title": "Accounting Id"
+          },
+          "attribution_reason": {
+            "type": "string",
+            "enum": [
+              "missing_identity",
+              "identity_not_linked"
+            ],
+            "title": "Attribution Reason"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "document_service",
+              "identity_not_linked",
+              "system_operation",
+              "failed_request",
+              "missing_identity"
+            ],
+            "title": "Category"
+          }
+        },
+        "type": "object",
+        "required": [
+          "started_at",
+          "model",
+          "provider",
+          "is_local",
+          "prompt_tokens",
+          "completion_tokens",
+          "cache_read_input_tokens",
+          "total_tokens",
+          "spend_usd",
+          "accounting_id",
+          "attribution_reason",
+          "category"
+        ],
+        "title": "UnattributedUsageRecord",
+        "description": "Unallocated accounting, never a fabricated local user identity."
+      },
+      "UnattributedUsageRecordsResponse": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/UsageRangePeriod"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/UsageSelection"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Page Size"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/UsageCoverage"
+          },
+          "unattributed_totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UnattributedUsageRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "document_service",
+                  "identity_not_linked",
+                  "system_operation",
+                  "failed_request",
+                  "missing_identity"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "selection",
+          "page",
+          "page_size",
+          "total",
+          "has_more",
+          "coverage",
+          "unattributed_totals",
+          "items"
+        ],
+        "title": "UnattributedUsageRecordsResponse",
+        "description": "Gateway-only details, separate from existing user-row contracts."
+      },
+      "UsageBudget": {
+        "properties": {
+          "limit_usd": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Limit Usd"
+          },
+          "used_usd": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Used Usd"
+          },
+          "remaining_usd": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Remaining Usd"
+          },
+          "is_exhausted": {
+            "type": "boolean",
+            "title": "Is Exhausted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "limit_usd",
+          "used_usd",
+          "remaining_usd",
+          "is_exhausted"
+        ],
+        "title": "UsageBudget",
+        "description": "Daily cloud spend budget for the authenticated user."
+      },
+      "UsageCapabilities": {
+        "properties": {
+          "can_view_admin_usage": {
+            "type": "boolean",
+            "title": "Can View Admin Usage"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "self",
+              "own_group",
+              "all_groups"
+            ],
+            "title": "Scope"
+          },
+          "managed_group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Managed Group Id"
+          },
+          "can_filter_groups": {
+            "type": "boolean",
+            "title": "Can Filter Groups"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "period_mode": {
+            "type": "string",
+            "const": "today",
+            "title": "Period Mode",
+            "default": "today"
+          },
+          "supports_date_range": {
+            "type": "boolean",
+            "title": "Supports Date Range",
+            "default": true
+          },
+          "default_period": {
+            "type": "string",
+            "const": "today",
+            "title": "Default Period",
+            "default": "today"
+          },
+          "max_range_days": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Max Range Days"
+          },
+          "can_view_complete_ledger": {
+            "type": "boolean",
+            "title": "Can View Complete Ledger",
+            "default": false
+          },
+          "group_attribution": {
+            "type": "string",
+            "const": "current_membership",
+            "title": "Group Attribution",
+            "default": "current_membership"
+          }
+        },
+        "type": "object",
+        "required": [
+          "can_view_admin_usage",
+          "scope",
+          "managed_group_id",
+          "can_filter_groups",
+          "timezone",
+          "max_range_days"
+        ],
+        "title": "UsageCapabilities",
+        "description": "UI hints; every data request is independently authorised."
+      },
+      "UsageCoverage": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "gateway_ledger",
+              "attributed_users"
+            ],
+            "title": "Scope"
+          },
+          "includes_unattributed": {
+            "type": "boolean",
+            "title": "Includes Unattributed"
+          },
+          "attributed_record_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Attributed Record Count"
+          },
+          "unattributed_record_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Unattributed Record Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope",
+          "includes_unattributed",
+          "attributed_record_count",
+          "unattributed_record_count"
+        ],
+        "title": "UsageCoverage",
+        "description": "The exact ledger coverage, independent of display pagination."
+      },
+      "UsageGroup": {
+        "properties": {
+          "group_id": {
+            "type": "integer",
+            "title": "Group Id"
+          },
+          "group_name": {
+            "type": "string",
+            "title": "Group Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group_id",
+          "group_name"
+        ],
+        "title": "UsageGroup",
+        "description": "One group visible to the caller."
+      },
+      "UsageGroupsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UsageGroup"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "UsageGroupsResponse",
+        "description": "Authorised choices for the group selector."
+      },
+      "UsagePeriod": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "reset_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Reset At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "timezone",
+          "started_at",
+          "reset_at"
+        ],
+        "title": "UsagePeriod",
+        "description": "The Taiwan-local accounting period represented by this response."
+      },
+      "UsageRangePeriod": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "reset_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Reset At"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          },
+          "is_today": {
+            "type": "boolean",
+            "title": "Is Today"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "timezone",
+          "started_at",
+          "reset_at",
+          "start_date",
+          "end_date",
+          "is_today"
+        ],
+        "title": "UsageRangePeriod",
+        "description": "Inclusive local dates; reset_at is the exclusive upper time boundary."
+      },
+      "UsageRecord": {
+        "properties": {
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "is_local": {
+            "type": "boolean",
+            "title": "Is Local"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Completion Tokens"
+          },
+          "cache_read_input_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Cache Read Input Tokens"
+          },
+          "total_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Tokens"
+          },
+          "spend_usd": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Spend Usd"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "openwebui",
+              "official_document",
+              "company_agent",
+              "company_ai",
+              "unknown"
+            ],
+            "title": "Source",
+            "default": "unknown"
+          },
+          "billing_scope": {
+            "type": "string",
+            "enum": [
+              "user",
+              "service"
+            ],
+            "title": "Billing Scope",
+            "default": "user"
+          }
+        },
+        "type": "object",
+        "required": [
+          "started_at",
+          "model",
+          "provider",
+          "is_local",
+          "prompt_tokens",
+          "completion_tokens",
+          "cache_read_input_tokens",
+          "total_tokens",
+          "spend_usd"
+        ],
+        "title": "UsageRecord",
+        "description": "A single non-sensitive accounting event for the signed-in user."
+      },
+      "UsageSelection": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "own_group",
+              "all_groups"
+            ],
+            "title": "Scope"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "openwebui",
+                  "official_document",
+                  "company_agent",
+                  "company_ai",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "group_attribution": {
+            "type": "string",
+            "const": "current_membership",
+            "title": "Group Attribution",
+            "default": "current_membership"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope",
+          "group_id",
+          "user_id"
+        ],
+        "title": "UsageSelection",
+        "description": "Server-resolved selection used to build a response."
+      },
+      "UsageTotals": {
+        "properties": {
+          "requests": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Requests"
+          },
+          "cloud_requests": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Cloud Requests"
+          },
+          "local_requests": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Local Requests"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Completion Tokens"
+          },
+          "cache_read_input_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Cache Read Input Tokens"
+          },
+          "total_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Tokens"
+          },
+          "spend_usd": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Spend Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requests",
+          "cloud_requests",
+          "local_requests",
+          "prompt_tokens",
+          "completion_tokens",
+          "cache_read_input_tokens",
+          "total_tokens",
+          "spend_usd"
+        ],
+        "title": "UsageTotals",
+        "description": "Aggregate request, token, and cost totals for the current day."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

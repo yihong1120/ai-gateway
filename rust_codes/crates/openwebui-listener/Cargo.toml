@@ -1,0 +1,26 @@
+[package]
+name = "openwebui-listener"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+company-ai-assets={path="../company-ai-assets"}
+company-ai-protocol={path="../company-ai-protocol"}
+sqlx={version="0.8",default-features=false,features=["postgres","runtime-tokio-rustls"]}
+axum = "0.8"
+clap = { version = "4", features = ["derive","env"] }
+http-body-util = "0.1"
+futures="0.3"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["client-legacy","http1","tokio"] }
+percent-encoding = "2"
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread","macros","net","signal","io-util"] }
+url = "2"
+uuid = "1"
+
+[dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json","stream"] }
+tokio-stream = "0.1"

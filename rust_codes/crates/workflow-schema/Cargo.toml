@@ -1,0 +1,15 @@
+[package]
+name = "workflow-schema"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+sqlx = { version = "0.8",default-features=false,features=["postgres","runtime-tokio-rustls"] }
+tokio = {version="1",features=["macros","rt-multi-thread"]}
+base64="0.22"
+sha2="0.10"
+libc="0.2"
+tempfile="3"
+rand="0.8"
+zeroize="1"

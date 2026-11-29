@@ -1,0 +1,19 @@
+[package]
+name = "gateway-oidc"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+python = ["dep:pyo3"]
+
+[dependencies]
+pyo3 = {version = "0.23", optional = true, features = ["abi3-py311", "extension-module"]}
+jsonwebtoken = {version = "10",features=["rust_crypto"]}
+reqwest = {version = "0.12",default-features=false,features=["json","rustls-tls"]}
+serde_json = "1"
+tokio = {version="1",features=["sync","time"]}
+base64="0.22"

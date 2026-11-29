@@ -1,0 +1,33 @@
+[package]
+name = "model-gateway"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+gateway-http-docs = { path = "../http-docs" }
+base64 = "0.22"
+fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] }
+gateway-oidc = { path = "../oidc" }
+rand = "0.8"
+uuid = { version = "1", features = ["v4"] }
+axum = "0.8"
+company-ai-assets={path="../company-ai-assets"}
+percent-encoding="2"
+chrono = "0.4"
+company-ai-protocol = { path = "../company-ai-protocol" }
+ipnet = "2"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls-native-roots"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "json", "sqlite"] }
+subtle = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "signal"] }
+
+tempfile = "3"
+fs2 = "0.4"
+libc = "0.2"
+zeroize = "1"
+
+[dev-dependencies]
+tokio-stream = "0.1"

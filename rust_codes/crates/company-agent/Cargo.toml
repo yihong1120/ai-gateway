@@ -1,0 +1,57 @@
+[package]
+name = "company-agent"
+version = "0.1.0"
+edition = "2021"
+publish = false
+default-run = "company-agent"
+
+[features]
+default = ["python-compat"]
+python-compat = []
+test-fixtures = []
+
+[dependencies]
+webui-identity = { path = "../webui-identity" }
+csv = "1"
+anyhow = "1"
+clap = { version = "4", features = ["derive","env"] }
+futures = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots", "cookies"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+regex = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "process", "signal", "io-util", "time"] }
+
+calamine = { version="0.38", features=["dates"] }
+rust_xlsxwriter = "0.104"
+docx-rs = { version = "0.4.22", default-features = false }
+ppt-rs = "0.2.38"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+roxmltree = "0.21"
+jsonschema = { version = "0.63", default-features = false }
+uuid = { version = "1", features = ["v4","v5"] }
+tempfile = "3"
+
+axum = "0.8"
+sqlx = { version = "0.8", default-features = false, features = ["postgres","runtime-tokio-rustls","json"] }
+percent-encoding = "2"
+document-workflow = { path = "../document-workflow", features = ["catalog", "semantic"] }
+company-netask = { path = "../company-mcp/netask" }
+ipnet = "2"
+mime_guess = "2"
+zeroize = { version = "1", features=["derive"] }
+unicode-casefold = "0.2"
+unicode-normalization = "0.1"
+libc = "0.2"
+ring = "0.17"
+fs2 = "0.4"
+base64 = "0.22"
+eax = "0.5"
+aes = "0.8"
+rmpv = "1.3"
+subtle = "2"
+chrono="0.4"
+
+[dev-dependencies]
+company-netask = { path = "../company-mcp/netask", features = ["test-fixtures"] }

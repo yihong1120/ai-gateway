@@ -1,0 +1,22 @@
+[package]
+name = "webui-identity"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow="1"
+axum="0.8"
+serde={version="1",features=["derive"]}
+serde_json="1"
+reqwest={version="0.12",default-features=false,features=["json","rustls-tls-native-roots"]}
+sqlx={version="0.8",default-features=false,features=["postgres","json","runtime-tokio-rustls"]}
+redis={version="0.32",features=["tokio-comp","script"]}
+url="2"
+base64="0.22"
+sha2="0.10"
+fernet={version="0.2",default-features=false,features=["rustcrypto"]}
+tokio={version="1",features=["full"]}
+uuid={version="1",features=["v4","serde"]}
+argon2="0.5"
+rand="0.8"

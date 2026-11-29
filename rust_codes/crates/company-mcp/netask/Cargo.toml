@@ -1,0 +1,33 @@
+[package]
+name = "company-netask"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["rlib","cdylib"]
+
+[features]
+python = ["dep:pyo3"]
+test-fixtures = []
+
+[dependencies]
+chrono = "0.4"
+fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] }
+unicode-normalization = "0.1"
+html-escape = "0.2"
+libc = "0.2"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["cookies", "rustls-tls", "multipart"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio-rustls"] }
+thiserror = "2"
+zeroize = { version = "1", features = ["derive"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+pyo3 = { version = "0.23", optional = true, features = ["abi3-py311","extension-module"] }
+
+[dev-dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
+tempfile = "3"
