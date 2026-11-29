@@ -1,9 +1,19 @@
 # Flutter changdar-ai 自助設定串接
 
+## Antigravity 桌面版
+
+支援 Antigravity 的新版 Windows 設定程式沿用 `windows_installer_url`。發布該版後，員工可在 EXE 勾選 Antigravity，使用原有裝置綁定及個人額度。若頁面列出支援的工具，可依 `/policy` 的 `antigravity_enabled` 欄位顯示此選項，舊版回應缺少欄位時視為未開放。模型選單由桌面啟動器向公司入口取得。[員工操作說明](../examples/company_ai_access/README-zh-tw.md#windows-上的-antigravity)
+
+## 2026-11-26 公司模型清單
+
+Claude Code 與 Codex 共用 8 個模型，包含 6 個 Gemini 和 2 個 Claude，預設為 `gemini-3.8-flash`。Flutter 依 `/policy` 傳回的 `models` 與 `codex_models` 呈現，保留模型 ID 的大小寫及排列順序。裝置的設定工具使用既有憑證取得可用清單。
+
+既有 Windows 裝置連上公司 LAN 或 VPN 後，可由一般員工 PowerShell 執行已簽署的 `.\Setup-CompanyAI.ps1 -Portal https://changdar-server.mooo.com -Tools Both -RefreshModelsOnly`。重新開啟兩個 CLI 後，選單會顯示更新後的清單。Codex 完整選單需要公司 1.2.4 已簽署設定工具和它下載的 launcher。1.2.3 的選單仍列三個模型。Flutter 使用既有的 `windows_setup_url` 提供腳本下載，`windows_installer_url` 則提供會進入一般裝置設定的 EXE。[CLI 指令與模型 ID](company-ai-codex-design.md#使用方式)
+
 ## 2026-10-24：Codex 預設模型修正（1.2.3）
 
 下載／Policy 契約維持不變。新版 `codex` 入口明確選擇公司管理設定，並將公司模型、provider、模型清單與 daemon 設定套用為啟動預設，避免使用者家目錄的個人 `.codex/config.toml` 覆蓋預設模型。
-初始預設仍為 `gemini-3.8-flash`；`/model` 可選三個公司模型，`-m` 可明確指定。
+當時的初始預設為 `gemini-3.8-flash`；`/model` 可選三個公司模型，`-m` 可明確指定。
 既有裝置可下載新版 PS1，以 `-Tools Codex -RefreshModelsOnly` 更新啟動器與模型設定，不需重新綁定；此操作須在一般員工 PowerShell 執行。
 Flutter 無須新增模型參數或改變裝置核准流程。
 本機 WIN11 員工 VM 已使用正式新版 PS1 更新既有綁定，直接 `codex` 顯示 Gemini 3.8 Flash，`/model` 僅列三個公司模型，`-m gemini-3.5-flash-lite` 可正常指定。
@@ -149,7 +159,7 @@ Windows 工具與模型入口仍使用 policy 回傳的 ai-dev 網址，核准�
 若 `/policy` 完全沒有 `codex_enabled`／`codex_models`／`codex_release`，表示此 BFF 路由仍使用舊版 API。
 1.1.3 的 native `device/start` 另回傳 `codex_enabled`，讓 PS1 在開啟核准頁前確認後端版本與啟用狀態；
 Flutter 不需呼叫或解析這個 native 端點。
-Codex 模型已對齊 Claude：`gemini-3.8-flash`（預設）、`gemini-3.5-flash-lite`、`gemini-4-argon`。
+2026-10-24 的 Claude 與 Codex 共用清單為 `gemini-3.8-flash`（預設）、`gemini-3.5-flash-lite`、`gemini-4-argon`。
 啟用時 `codex_models` 與 `models` 完全相同且同序，前端不用維護另一份 Codex 模型清單。
 
 - 清單顯示 `label`、`status`、最近使用時間、租約到期時間與重新確認期限。

@@ -21,7 +21,7 @@ class LayoutTests(unittest.TestCase):
         # VCS ignore files are not part of wheels.
         self.assertEqual(
             names - {'.gitignore'},
-            {'README.md', '__init__.py', 'graph.py', 'state.py', 'config.py', 'schemas.py'},
+            {'README.md', 'README-zh-tw.md', '__init__.py', 'graph.py', 'state.py', 'config.py', 'schemas.py'},
         )
 
     def test_classified_resources_are_packaged_and_config_examples_validate(self):
@@ -29,7 +29,8 @@ class LayoutTests(unittest.TestCase):
         for name in ('config.example.json', 'config.economy.example.json'):
             settings = Settings.model_validate(json.loads(root.joinpath('configs', name).read_text(encoding='utf-8')))
             self.assertTrue(settings.require_user_billing)
-        self.assertTrue(root.joinpath('evals', 'README.md').read_bytes())
+        for name in ('README.md', 'README-zh-tw.md'):
+            self.assertTrue(root.joinpath('evals', name).read_bytes())
 
     def test_runtime_does_not_import_maintenance_evaluation_or_tests(self):
         def sources(directory):

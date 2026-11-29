@@ -1,40 +1,33 @@
 # 使用者與認證核心
 
-安裝、測試與發布統一使用根目錄的 [開發指南](../../CONTRIBUTING.md)。
+[English](README.md) | [繁體中文（台灣）](README-zh-tw.md)
 
-本套件統一使用者、登入、授權與 token/session 實作。原 `examples/auth` 與管理應用中
-對應的路由、schemas、服務已集中到這裡，不保留舊命名空間轉接。
+本套件負責帳號、登入、授權、權杖與工作階段。`examples.db_management.app:create_app` 會在管理應用程式中掛載這些路由，瀏覽器端則由 `examples.bff` 銜接。原先散在 `examples.auth` 與管理應用程式中的認證模組已整併至此。既有 HTTP 路徑、資料格式、Cookie、權杖宣告、環境變數和資料表名稱均沿用。安裝、測試與封裝方式見[開發指南](../../CONTRIBUTING.md)。
 
-| 位置 | 責任 |
-|---|---|
-| `accounts/` | 帳號 CRUD／管理、密碼、驗證信、恢復、同意紀錄與帳號連結 |
-| `sessions/` | 登入、JWT 簽發／驗證、原子 refresh、撤銷、瀏覽器 session 儲存與清理 |
-| `providers/` | Keycloak／OIDC、社群驗證與原生登入交易 |
-| `authorization/` | 群組、功能權限與站點成員預設權限 |
-| `routers/`、`schemas/` | 對外 HTTP 邊界與資料契約 |
-| `settings/`、`config.py` | 每個應用一次建立的具型別設定快照 |
-| `runtime.py`、`lifespan.py` | 應用持有的認證依賴及資源啟閉 |
-| `models/`、`database.py` | 沿用的唯一 ORM metadata 與資料庫連線生命週期 |
-| `redis_pool.py`、`redis_counters.py`、`cache.py` | 共用 Redis、原子限流與帳號快取 |
+| 位置 | 職責 |
+| --- | --- |
+| `accounts/` | 建立及管理帳號、連結登入方式、管理密碼、復原帳號、驗證電子郵件與保存同意紀錄 |
+| `sessions/` | 處理登入、簽發與驗證 JWT，以原子操作更新及撤銷權杖，並保存與清理瀏覽器工作階段 |
+| `providers/` | 驗證 OIDC／Keycloak 與社群登入身分，處理原生應用程式的登入交易 |
+| `authorization/` | 管理群組、功能權限與預設工地存取權 |
+| `routers/`、`schemas/` | 定義對外 HTTP 路由與資料契約 |
+| `settings/`、`config.py` | 為每個應用程式建立一份具型別的設定快照 |
+| `runtime.py`、`lifespan.py` | 管理各應用程式的認證資源，以及資源的建立與釋放 |
+| `models/`、`database.py` | 集中註冊 SQLAlchemy 模型，共用商務模型與資料庫連線 |
+| `redis_pool.py`、`redis_counters.py`、`cache.py` | 共用 Redis 連線、以原子操作限制請求頻率，以及快取帳號資料 |
+| `adapters/` | 整合宿主應用程式，包含透過 `webui.verified_user` 查詢目前登入的使用者 |
 
-本套件沒有獨立啟動第二個帳號服務。`examples.db_management.app:create_app` 掛載這些
-router，既有 API 路徑、cookie、claims、環境變數及資料表不因模組搬移而改名。
-`examples.bff` 保留瀏覽器導向、cookie／CSRF 與代理邊界；使用共同的身份及 session 核心。
-播放服務和站點媒體清理由管理應用組裝，不由 identity 核心匯入或建立。
+SQLAlchemy 與 Redis 資源隨應用程式啟動及關閉。模型沿用同一份 Base 與中繼資料，模組搬移無須遷移資料庫。管理應用程式負責播放服務及工地媒體清理。
 
-`models/` 暫時保留原先共用的商務模型註冊入口，避免產生第二份 Base／metadata；
-不會為搬移套用資料庫 migration。共用 SQLAlchemy／Redis 資源仍由應用 lifespan 管理。
+`providers/subjects.py` 的 `linked_subject` 會從已受信任的身分連結取出原始使用者識別碼（subject）。JWT 與 OIDC／Keycloak 憑證由供應者模組驗證。`adapters/webui.py` 只在查詢使用者時載入 Open WebUI。宿主沿用既有的 Filter、Valves 與請求本文的身分檢查，再將驗證過的識別碼交給用量服務。
 
-## Token 邊界
+## 權杖與工作階段
 
-- 本機帳密模式：PostgreSQL 一次性恢復／驗證 token；Redis 原子 session 與 refresh 重用偵測。
-- OIDC 模式：由設定的 Keycloak／OIDC 身份供應者管理登入權威，本套件驗證與連結身份。
-- BFF session：共用核心儲存，瀏覽器 adapter 處理 cookie、CSRF、導向與代理更新。
-- 公司 AI 裝置憑證：仍由 `examples.company_ai_access` 管理；不混入使用者 refresh family。
+- **本機帳密登入**使用 PostgreSQL 的一次性權杖復原帳號及驗證電子郵件。Redis 管理工作階段，並偵測已輪替的更新權杖是否遭到重複使用。
+- **OIDC 登入**由設定的 Keycloak 或其他 OIDC 身分供應者負責認證，本套件驗證憑證並連結本機帳號。
+- **BFF 工作階段**使用共用儲存空間。瀏覽器介面處理 Cookie、CSRF 防護、重新導向與代理請求所需的權杖更新。
+- **公司 AI 裝置憑證**由 `examples.company_ai_access` 獨立管理，使用者的更新權杖另有自己的輪替紀錄。
 
 ## 維護與驗證
 
-涉及登入、恢復、refresh 或身份契約，需同步檢查相鄰後端與 Flutter；範圍見
-[跨 repo 契約](../../docs/authentication-cross-repo.md)。Keycloak-only 後端不搬入本機密碼服務。
-完整離線回歸使用 [開發指南](../../CONTRIBUTING.md#離線驗證) 的統一命令。
-服務的環境與啟動方式見 [examples 總覽](../README.md)。
+修改登入、帳號復原、權杖更新或身分契約時，請一併核對相鄰後端與 Flutter 用戶端。採用 Keycloak 的後端繼續由 Keycloak 管理身分。適用範圍與測試要求見[跨專案認證契約](../../docs/authentication-cross-repo.md)及[離線驗證](../../CONTRIBUTING.md#離線驗證)。各服務的環境設定與啟動方式見[服務索引](../README-zh-tw.md)。

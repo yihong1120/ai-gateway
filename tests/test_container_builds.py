@@ -146,6 +146,7 @@ class ContainerBuildTests(unittest.TestCase):
             fixture.mkdir()
             (fixture / '.dockerignore').write_bytes((ROOT / '.dockerignore').read_bytes())
             allowed = {
+                'README.md', 'README-zh-tw.md',
                 'examples/identity/models/accounts.py', 'company_agent/services/office/worker.py',
                 'examples/shared/config.py', 'examples/deployment/cli.py',
             }

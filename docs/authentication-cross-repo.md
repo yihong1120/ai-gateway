@@ -8,6 +8,12 @@
 | Construction-Hazard-Detection | 已移除本機密碼登入與恢復，使用 Keycloak／OIDC；共用限流、撤銷與客戶端契約，不套用 gateway 的 identity migration。 |
 | visionnaire-flutter-dev | 依部署登入模式處理 BFF／PKCE 或既有本機入口；保留寄信待確認結果、正確分類 refresh 錯誤，不自行重送一次性操作。 |
 
+Visionnaire 的新版聊天路徑為 `/bff/chat/v1`。網頁沿用 BFF session 與 CSRF，BFF 只將
+伺服器持有的 Keycloak access token 傳給設定的 loopback 聊天服務。Gateway 驗證簽章、期限、
+WebUI 實際使用的 issuer 與 `COMPANY_AGENT_VISIONNAIRE_AUDIENCE`，再以 `sub` 查找唯一啟用的 WebUI 帳號。
+帳號未連結或停用時回 403，token 無效時回 401。背景工作以該帳號限制資源存取，
+以同一個 `sub` 計入個人用量。[聊天 API 契約](../company_agent/README-zh-tw.md#visionnaire-聊天-api)
+
 偵測後端的原生社群登入與 API 配額使用 `examples.auth.redis_counters` 的固定視窗 Lua，
 與 gateway 的 `examples.identity.redis_counters` 保持相同實作。計數與 TTL 原子提交，
 既有無 TTL 的 key 補期限但不重設計數。

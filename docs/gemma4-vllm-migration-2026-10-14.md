@@ -35,4 +35,4 @@ vLLM 設定 `max_model_len=262144`、`max_num_seqs=8`、`max_num_batched_tokens=
 
 正式切換後已驗證 A 的 vLLM `/v1/models`、A Tailscale 入口、B LiteLLM 單筆請求與 8 筆並發，以及 B Open WebUI API 8 筆並發。OCR 正式 API 換版後通過三張測試影像、一份原始 PDF，另有四筆同時 OCR 測試。未測多人各自接近 256K、16 人以上突發、長時間連續負載、4,096-token 輸出、不同 Open WebUI 帳號或完整瀏覽器流程；也尚未比較 QAT W4A16 與舊 EXL3 權重的回答品質。這些速度數字不應外推至上述情境。
 
-去識別的[聚合結果 JSON](gemma4-vllm-migration-results.json)保留每輪成功數、延遲、token 數和近 256K 請求逐筆時間；不含 prompt、回覆或憑證。原始 B 結果位於 `~/.local/share/gemma4-capacity-20261014/`，A 的直連及 GPU 取樣結果位於 `/home/changdar/opt/gemma4-vllm/`。當時的 B 測試腳本 `gemma4_capacity.py` 已整合為 [model_capacity.py](../examples/deployment/diagnostics/model_capacity.py)。重跑時使用[現行診斷工具](../examples/deployment/diagnostics/README.md)，結果另存於私人目錄。
+去識別的[聚合結果 JSON](gemma4-vllm-migration-results.json)保留每輪成功數、延遲、token 數和近 256K 請求逐筆時間；不含 prompt、回覆或憑證。原始 B 結果位於 `~/.local/share/gemma4-capacity-20261014/`，A 的直連及 GPU 取樣結果位於 `/home/changdar/opt/gemma4-vllm/`。當時的 B 測試腳本 `gemma4_capacity.py` 已整合為 [model_capacity.py](../examples/deployment/diagnostics/model_capacity.py)。重跑時使用[現行診斷工具](../examples/deployment/diagnostics/README-zh-tw.md)，結果另存於私人目錄。

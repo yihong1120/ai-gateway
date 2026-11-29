@@ -1,130 +1,114 @@
-# A 的 AI dev 環境與 B 的 HTTPS 入口
+# AI development site
 
-`https://ai-dev.changdar-server.mooo.com` → B Nginx → Tailscale → A dev Open WebUI。
-正式 AI 網站仍使用 B 的 Open WebUI／LiteLLM。此設定不啟用 `dev.changdar-server.mooo.com`。
+[English](README.md) | [繁體中文（台灣）](README-zh-tw.md)
 
-公司主網站 dev 的獨立 BFF 現可透過 `/bff/ai_access/api/company-ai` 使用本服務。
-`python3 examples/deployment/dev/connect_bff.py` 僅配置 A 上兩套 dev 的私有設定並保留備份；套用後重啟
-`ai-gateway-dev-ai-access` 與 `construction-dev-management`。公司 dev gateway／BFF 本身仍由
-`Construction-Hazard-Detection` repo 管理。BFF 使用固定 loopback 18083、dev audience，
-不持有 LiteLLM master key 或 company-ai bridge key。Windows 與 ai-dev 既有入口不變。
+Nginx on host A forwards `https://ai-dev.changdar-server.mooo.com` to `127.0.0.1:18082`. Open WebUI uses the development site's dedicated LiteLLM instance and database.
 
-## 隔離範圍
+The company website's separate development BFF can access this service through `/bff/ai_access/api/company-ai`. `python3 examples/deployment/dev/connect_bff.py` configures only the two development installations' private settings on A and retains backups. After applying the configuration, restart `ai-gateway-dev-ai-access` and `construction-dev-management`. The `Construction-Hazard-Detection` repository manages the company development gateway and BFF. The BFF uses the fixed loopback port 18083 and the development audience. It holds neither the LiteLLM master key nor the company-ai bridge key. Windows and ai-dev keep their existing entry points.
 
-| 項目 | dev |
+## Environment isolation
+
+| Component | Development configuration |
 | --- | --- |
-| 開發原始碼 | A `/home/changdar/Documents/ai-gateway` |
-| Open WebUI | A `127.0.0.1:18082` |
-| LiteLLM | A `127.0.0.1:14002` |
-| PostgreSQL | 專用 Compose 容器，A `127.0.0.1:15432` |
-| 資料庫與角色 | `openwebui_dev`、`litellm_dev`，無正式資料副本 |
-| 檔案、任務與上傳 | `~/.local/share/ai-gateway-dev` |
-| 私密設定與金鑰 | `~/.config/ai-gateway-dev`，不納入 Git |
-| OIDC | 共用 Keycloak realm，獨立 client `open-webui-dev` |
-| 模型 | 既有雲端模型及 A 的 Gemma 4／OCR；Gemma 走 `127.0.0.1:5003`，不另載入 GPU 模型 |
+| Source checkout | A, `/home/changdar/Documents/ai-gateway` |
+| Open WebUI | A, `127.0.0.1:18082` |
+| LiteLLM | A, `127.0.0.1:14002` |
+| PostgreSQL | Dedicated Compose container on A at `127.0.0.1:15432` |
+| Databases and roles | `openwebui_dev` and `litellm_dev`, with no copies of production data |
+| Files, jobs and uploads | `~/.local/share/ai-gateway-dev` |
+| Private configuration and keys | `~/.config/ai-gateway-dev`, excluded from Git |
+| OIDC | Shared Keycloak realm with a separate `open-webui-dev` client |
+| Models | Existing cloud models and A's Gemma 4 and OCR. Gemma uses `127.0.0.1:5003`, sharing the loaded GPU model |
 
-目前只有 ChangDar 擁有 dev client 的 `dev-user`／`dev-admin` 角色。dev 不可透過共用帳號管理 API 修改正式 Keycloak 帳號。新增測試者時只授予此 client 的 `dev-user`。
-dev 啟動時會補齊「帳號與連線」、「EIP 公文工作台」、「公司工作助理」三個 INFO 導覽提示，並保留其他公告；帳號提示明確標示 dev 不提供共用 Keycloak 帳號管理。
-dev LiteLLM 全站最多 2 個並行請求；公文模型最多 2、OCR 最多 1、公司助理任務最多 1。
-dev 的每使用者每日雲端額度為 US$1；聊天與文件服務各有獨立 US$1/day 金鑰上限。額度不會寫入正式 LiteLLM。
-OCR 上限只限制 dev 本身；正式 OCR 服務與 GPU 仍共用，測試大型批次時須觀察總負載。
-EIP／NAS 綁定與公司助理權限不複製；若在 dev 手動綁定真實帳號，外部系統仍是真實系統。
-company_agent 使用 dev 的一般使用者 LiteLLM 位址與金鑰；啟動時只在沒有加密資料的情況下建立獨立 `checkpoint.key`／`nas.key`。已有加密資料但遺失金鑰時會停止並要求還原，不自動換新金鑰。
+Currently only ChangDar has the development client's `dev-user` and `dev-admin` roles. Development users cannot modify production Keycloak accounts through the shared account management API. Grant new testers only this client's `dev-user` role.
 
-## 初次啟動（A，非 sudo）
+On start-up, the development site adds any missing INFO notices for “帳號與連線” (accounts and connections), “EIP 公文工作台” (EIP document workbench) and “公司工作助理” (company work assistant), and preserves other announcements. The accounts notice explains that the development site does not offer shared Keycloak account administration.
+
+Development LiteLLM allows eight concurrent model requests across the site. The chat and document keys share this capacity. The company assistant can run eight jobs across different users, the document model allows eight requests and OCR processes one request at a time. Each user's daily cloud allowance is US$1. The chat and document service keys each have a separate US$1 per day ceiling. These limits apply to development LiteLLM only. The OCR limit covers development jobs. Production shares the OCR service and GPU, so monitor the combined load during large tests.
+
+EIP/NAS bindings and company assistant permissions are not copied. Manually binding a real external account in development connects to the real system. `company_agent` uses the development LiteLLM URL and normal user key. At start-up it creates its own `checkpoint.key` and `nas.key` only when no encrypted data exists. If a key is missing while encrypted data exists, start-up stops and requires recovery of the key.
+
+## Initial start-up on A as a regular user
 
 ```bash
-python3 /home/changdar/Documents/ai-gateway/examples/deployment/dev/setup.py
+~/.local/share/ai-gateway-dev/venvs/open-webui-0.13.5/bin/python -m examples.deployment.dev.setup
 ```
 
-需已有 A 的 `webui_env`／`llm_env` 與 Docker。LiteLLM 使用獨立 dev venv；既有 `setup.py`
-集中讀取原生 YAML、合併 dev 政策、投影模型環境，以及執行固定版本 Prisma 相容處理與 client 生成。
-`examples/litellm/profiles/dev.yaml` 只保存原生政策區塊，模型清單沿用主 YAML，生成設定與 Prisma client 僅寫入 dev 環境。
-WebUI 使用既有 `webui_env` 的套件。修改應用程式後重啟 dev；升級套件前應另外建立獨立 WebUI venv。
-腳本可重跑，保留 dev 的資料與金鑰；Prisma schema 同步不使用 `--accept-data-loss`。
-初次配置 OIDC 需讀取 A 既有的私密 Keycloak 管理員設定，該密碼不寫入 dev 服務設定。
+First prepare Docker, uv and a dedicated Open WebUI environment for the development site. LiteLLM also has a dedicated development virtual environment. `setup.py` reads the native YAML, merges development policy, selects model environment settings and handles pinned-version Prisma compatibility and client generation. `examples/litellm/profiles/dev.yaml` contains native policy blocks only. Models come from the main YAML. Generated configuration and the Prisma client are written only to the development environment.
 
-手工服務設定來源只有根目錄 `config.local.toml`。setup 依此設定及獨立 dev 的生成憑證，
-產生 `~/.config/ai-gateway-dev` 下的 JSON 快照與 `postgres.env`；後者只將既有資料庫憑證
-投影給 PostgreSQL 容器，不是另一份要手工維護或 `source` 的環境設定。
-生成快照、資料庫憑證與金鑰都是私密部署狀態，不納入 Git；重跑 setup 保留既有 dev 憑證。
+By default, WebUI uses `~/.local/share/ai-gateway-dev/venvs/open-webui-0.13.5/bin/python`. The host needs this repository's application dependencies and site customisation packages. Set `WEBUI_DEV_PYTHON` for another installation path. You can rerun setup while preserving development data and keys. Prisma schema synchronisation runs without `--accept-data-loss`. Initial OIDC configuration reads A's private Keycloak administrator settings. The administrator password is never written into development service settings.
 
-## 公開入口（B，需要 sudo）
+Maintain service settings manually in the root `config.local.toml`. Setup combines these settings with separately generated development credentials and produces JSON snapshots and `postgres.env` under `~/.config/ai-gateway-dev`. The latter passes the existing credentials to the PostgreSQL container. It requires no manual editing or shell sourcing. Keep generated snapshots, database credentials and keys private and outside Git. Rerunning setup retains existing development credentials.
+
+## Legacy HTTPS entry point on B
 
 ```bash
 sudo python3 "$HOME/ai-gateway-dev-gateway/deploy.py"
 ```
 
-此部署檔由 `gateway.py` 複製而來。先檢查 A dev 的私有健康端點，再新增單獨 Nginx site 與 ai-dev 憑證，沿用 B 既有 ACME 帳號。
-每次 reload 前檢查 Nginx 語法；原有三個正式站點保留。DNS／路由器 80、443 仍指向 B。
-reload 後最多等待 45 秒，持續驗證正確 dev 憑證、gateway/app 標記與健康回應；不略過 TLS 驗證。
-憑證由 B 既有 certbot timer 自動續期；更新後 hook reload Nginx。
-已部署時可在 B 用 `python3 "$HOME/ai-gateway-dev-gateway/deploy.py" --verify-only` 再檢查，不需 sudo，也不會 reload 或申請憑證。
+This deployment script is copied from `gateway.py` and supports the older topology in which DNS and the router direct ports 80 and 443 to B. It first checks A's private development health endpoint, then adds a separate Nginx site and ai-dev certificate using B's existing ACME account. It checks Nginx syntax before each reload.
 
-## 日常開發（A）
+After reloading, it waits up to 45 seconds, repeatedly verifying the development certificate, gateway/application markers and health response with TLS validation enabled. B's existing certbot timer renews the certificate and a post-renewal hook reloads Nginx. On an existing deployment, run `python3 "$HOME/ai-gateway-dev-gateway/deploy.py" --verify-only` on B to recheck without sudo, reloading Nginx or requesting a certificate.
 
-2026-10-27 已將 dev LiteLLM 升級為 `1.106.4`，使用獨立的
-`~/.local/share/ai-gateway-dev/venvs/litellm-1.106.4`，全域並行仍為 `2`。
-完整版本鎖定、正式部署與回復方式見 [LiteLLM 文件](../../litellm/README.md)。
+## Daily development on A
+
+On 28 November 2026 the development site used Open WebUI `0.13.5` and LiteLLM `1.111.0`. Their environments are `~/.local/share/ai-gateway-dev/venvs/open-webui-0.13.5` and `~/.local/share/ai-gateway-dev/venvs/litellm-1.111.0`, respectively. See the [LiteLLM guide](../../litellm/README.md) for all version pins, production deployment and rollback.
 
 ```bash
 systemctl --user restart ai-gateway-dev-litellm ai-gateway-dev-webui
 systemctl --user status ai-gateway-dev-webui ai-gateway-dev-litellm ai-gateway-dev-relay
 journalctl --user -u ai-gateway-dev-webui -n 80 --no-pager
-python3 /home/changdar/Documents/ai-gateway/examples/deployment/dev/verify.py
+~/.local/share/ai-gateway-dev/venvs/open-webui-0.13.5/bin/python -m examples.deployment.dev.verify
 ```
 
-`verify.py` 從已生成的 LiteLLM YAML 取得期望模型清單及全域並行政策，核對服務與資料庫 readiness，
-並檢查 OIDC 登入導向；不代表完成瀏覽器 SSO 或取代完整協定／預算驗收。
-自訂 DEV 角色檢查須相容目前 Open WebUI 的 `token_claims` 關鍵字參數；只接受 `dev_roles` 中的 `dev-user`／`dev-admin`，userinfo 沒有該欄位時才使用 OAuth manager 已驗證的 token claims。
+`verify.py` reads the expected model list and global concurrency policy from the generated LiteLLM YAML, checks service and database readiness and verifies the OIDC login redirect. Browser SSO and full protocol and budget acceptance require separate checks. The custom development role check must accept the current Open WebUI `token_claims` keyword argument. It accepts only `dev-user` and `dev-admin` in `dev_roles`. It uses the OAuth manager's verified token claims only if userinfo lacks the field.
 
 ```bash
 python3 -m pytest examples/deployment/dev/test_isolation.py examples/deployment/dev/test_gateway.py examples/deployment/dev/test_state.py -q
-~/.conda/envs/webui_env/bin/python examples/deployment/dev/test_oauth_callback.py
+~/.local/share/ai-gateway-dev/venvs/open-webui-0.13.5/bin/python -m examples.deployment.dev.test_oauth_callback
 ```
 
-回呼測試使用已安裝 WebUI 的登入回呼程式，涵蓋 DEV 管理員／一般使用者、ID token claim 補回及拒絕缺少 DEV 角色的帳號。IdP 回應、資料寫入與登入憑證簽發使用測試替身；實際 Keycloak 登入仍需在瀏覽器驗證。2026-10-14 修正舊角色檢查簽名造成的 `unexpected keyword argument 'token_claims'`，共 32 項測試通過。
+The callback tests run the installed WebUI login callback. They cover development administrators and ordinary users, fallback to ID token claims and denial of accounts without a development role. IdP responses, data writes and login credential issuance use test doubles. Verify actual Keycloak login in a browser. On 14 October 2026 the previous role check signature was fixed to handle `unexpected keyword argument 'token_claims'`, and 32 tests passed.
 
-完整 company_agent 功能驗證可執行 `~/.conda/envs/webui_env/bin/python examples/deployment/dev/smoke_company.py`；會建立一個標示為驗證用的 dev 聊天、實際呼叫模型並確認工作完成及聊天結果已保存，因此會扣 dev 額度。
+To verify the full company assistant flow, run `~/.local/share/ai-gateway-dev/venvs/open-webui-0.13.5/bin/python -m examples.deployment.dev.smoke_company`. It creates a labelled development test chat, calls a real model and checks that the job finishes and that the chat result is saved. This uses the development allowance.
 
-### 阿醒：本地 Gemma 嘴砲朋友
+### A-Xing, a local Gemma friend for irreverent banter
 
-在模型選單選擇 **阿醒｜戀愛腦嘴砲朋友**（`love_brain_friend`）。它使用既有 Gemma 4 12B，吐槽戀愛腦、拆曖昧藉口，也能陪人打嘴砲；說「今天別嗆」即可換成溫和口吻。模型附四個開場話題，設定為純文字聊天、本地零雲端費用，關閉推理輸出以直接回話。
+Select **阿醒｜戀愛腦嘴砲朋友** (`love_brain_friend`) in the model menu. The persona uses the existing Gemma 4 12B model to tease friends about romantic infatuation, challenge excuses about ambiguous relationships or simply trade jokes. Say “今天別嗆” to switch to a gentler tone. It offers four conversation starters, uses text-only local chat with no cloud charges and suppresses reasoning output to reply directly.
 
-人設包含身分、性格反差、朋友關係、日常喜好、說話節奏及情境切換。第三版採更直接、沒禮貌的損友口吻，可以自然罵髒話、抓語病、接挑釁；平常約 15～80 字，嘴中就停，只有明確問做法時才給短建議。一般自介先報「阿醒」，問真實身分時如實說 AI，問技術時才說 Gemma，不捏造真人履歷。能聊日常廢話，要求一句就回一句，要代寫訊息就只給正文；真的不想被嗆時說「今天別嗆」。調整後建議開新對話，避免舊回覆繼續影響口吻。
+The persona specifies identity, contrasting personality traits, friendships, interests, speaking rhythm and ways to switch tone. Version three is a blunt, cheeky friend who can swear naturally, pick up slips of the tongue and respond to a challenge. Replies usually run to 15–80 Chinese characters and stop once the joke lands. It gives short advice when explicitly asked. It introduces itself as “阿醒”, identifies itself truthfully as AI when asked and names Gemma when asked a technical question. It invents no human biography. It can chat about everyday trivia, give just one sentence on request or provide just the message the user asks it to draft. Say “今天別嗆” to stop the teasing. After editing the persona, start a fresh conversation so old replies do not influence its tone.
 
-角色定義與提示詞在 [personas/love_brain_friend.json](personas/love_brain_friend.json) 和 [personas/love_brain_friend.prompt.txt](personas/love_brain_friend.prompt.txt)。調整後，用 `~/.conda/envs/webui_env/bin/python examples/deployment/dev/persona.py` 更新 dev；一般提示詞改動不需重啟。LiteLLM 路由與環境快照統一由 `setup.py` 產生，`persona.py` 只驗證既有零費用路由並安裝角色，不修改部署設定。`seed.py` 也會安裝這個角色，重新配置 dev 時保留它。
+See the [persona definition](personas/love_brain_friend.json) and [prompt](personas/love_brain_friend.prompt.txt). After editing, update A-Xing with `~/.local/share/ai-gateway-dev/venvs/open-webui-0.13.5/bin/python -m examples.deployment.dev.persona love_brain_friend`. Routine prompt changes do not require a restart. `setup.py` generates LiteLLM routes and environment snapshots. `persona.py` checks the existing zero-cost route and installs the persona without editing deployment configuration. `seed.py` also installs the persona when reconfiguring development.
 
-`persona.py` 會為已確認為 dev operator 的舊帳號補上缺少的 WebUI credential/session 紀錄，密碼隨機產生且不保存為明文；不啟用已停用的帳號，OIDC 限制保持原設定。驗證程式使用帶有目前 session stamp 的短效 automation token，符合 WebUI 的登入撤銷檢查。
+For existing accounts verified as development operators, `persona.py` creates missing WebUI credential/session records. It generates a random password and does not store it as plain text. Disabled accounts stay disabled and the configured OIDC restrictions still apply. Verification uses a short-lived automation token carrying the current session stamp to honour WebUI login revocation.
 
 ```bash
-~/.conda/envs/webui_env/bin/python examples/deployment/dev/smoke_friend.py --output docs/love-brain-friend-dev-v3-validation-2026-10-14.json
+~/.local/share/ai-gateway-dev/venvs/open-webui-0.13.5/bin/python -m examples.deployment.dev.smoke_friend --output docs/love-brain-friend-dev-v3-validation-2026-10-14.json
 ```
 
-此驗證直接走 dev WebUI，確認已保存最新提示詞，再測十四個情境：自介、個性、真實 AI／模型身分、戀愛腦吐槽、加辣吐槽、不對等付出、多輪單句互嘴、客服口吻反饋、日常聊天、不過度解讀、安慰、延續傾聽和代寫訊息。輸出包含合成對話及 token usage；自動檢查只能驗證部分規則，幽默與自然度仍需看實際回話。保留[第一版](../../../docs/love-brain-friend-dev-validation-2026-10-14.json)和[第二版](../../../docs/love-brain-friend-dev-v2-validation-2026-10-14.json)作為調整前參考，最新結果在[第三版紀錄](../../../docs/love-brain-friend-dev-v3-validation-2026-10-14.json)。
+This check runs through the development WebUI, confirms the latest prompt is saved and exercises fourteen scenarios. These cover introductions, personality, true AI and model identity, teasing about infatuation, sharper banter, unequal effort, one-line repartee across turns, feedback about a customer-service tone, everyday conversation, avoiding overinterpretation, comforting someone, continuing to listen and drafting a message. Output includes synthetic dialogue and token usage. Automated checks cover some rules. Assess the humour and naturalness from the replies. The [first](../../../docs/love-brain-friend-dev-validation-2026-10-14.json) and [second](../../../docs/love-brain-friend-dev-v2-validation-2026-10-14.json) versions provide baselines for the [third-version results](../../../docs/love-brain-friend-dev-v3-validation-2026-10-14.json).
 
-修改 Function 原始碼需另執行 `webui_env/bin/python examples/deployment/dev/seed.py` 更新 dev 儲存的 Function，再重啟 dev WebUI；不修改正式 Function。
+After editing Function source, run `~/.local/share/ai-gateway-dev/venvs/open-webui-0.13.5/bin/python -m examples.deployment.dev.seed` to update the Function stored in development. Then restart the development WebUI. The production Function is managed separately.
 
-Gemini 4 Argon 的完整接入驗證：
+Run the full Gemini 4 Argon integration check with the following command.
 
 ```bash
-~/.conda/envs/webui_env/bin/python -m examples.deployment.diagnostics.gemini4_smoke --output docs/gemini4-dev-validation-2026-10-14.json
+~/.local/share/ai-gateway-dev/venvs/open-webui-0.13.5/bin/python -m examples.deployment.diagnostics.gemini4_smoke --output docs/gemini4-dev-validation-2026-10-14.json
 ```
 
-此測試涵蓋 LiteLLM／WebUI 模型清單、聊天、串流、三種推理等級、工具呼叫往返、JSON schema 與費用落庫，會扣 dev 額度。dev LiteLLM 重啟時，因 WebUI 的 systemd `Requires` 相依性可能一併停止 WebUI；待 LiteLLM 健康後，用 `systemctl --user start ai-gateway-dev-webui ai-gateway-dev-relay` 恢復入口。
+This test covers the LiteLLM/WebUI model lists, chat, streaming, three reasoning levels, a tool round trip, JSON schema and recording the cost in the database. It uses the development allowance. The systemd `Requires` dependency may also stop WebUI when development LiteLLM restarts. Once LiteLLM is healthy, run `systemctl --user start ai-gateway-dev-webui ai-gateway-dev-relay` to restore access.
 
-Git commit／push 只保存原始碼；正式更新應經 dev 驗證後另行部署，不能直接同步 dev 的資料庫或私密設定。
-全部 dev user units 已 enable，A 的 linger 需保持啟用。A 關機時 dev 與共用 OCR 暫停，B 的正式 CPU 服務繼續運行。
+Git commits and pushes save source code. Validate changes in development and deploy them to production separately. Never synchronise development databases or private settings into production. All development user units are enabled. Keep user lingering enabled on A. When A is shut down, the development site and the shared OCR service are unavailable.
 
-### Windows Claude Code 自助設定
+### Self-service Windows setup for Claude Code
 
-獨立的 `ai-gateway-dev-ai-access` 服務在 A 的 `127.0.0.1:18083` 處理電腦綁定、受限 virtual key、自動續期與撤銷，經既有 ai-dev 入口提供服務。WebUI 只持有 loopback bridge 憑證，不持有管理服務的 LiteLLM master key。初次配置使用 `examples/deployment/dev/setup_ai_access.py`；詳見 [後端與部署設計](../../company_ai_access/README.md)。
+The separate `ai-gateway-dev-ai-access` service listens on `127.0.0.1:18083` on A. It handles device binding, restricted virtual keys, automatic renewal and revocation through the existing ai-dev entry point. WebUI holds the loopback bridge credential. The management service retains the LiteLLM master key. For initial configuration use `examples/deployment/dev/setup_ai_access.py`. See the [backend and deployment guide](../../company_ai_access/README.md).
 
-Flutter 在另一台電腦的 repo 開發，請交付 [Flutter 工程師串接指引](../../../docs/company-ai-access-flutter-handoff.md) 與 [OpenAPI](../../../docs/company-ai-access-openapi.json)。預設核准頁是 `/company-ai/setup`，另預留 `/company-ai/portal/` 給 Flutter build。此功能保留現有 Keycloak-subject 額度機制，CLI 與 WebUI 共用 dev US$1/day；正式環境尚未部署。
+Flutter is developed in a separate repository on another computer. Provide the [Flutter integration guide](../../../docs/company-ai-access-flutter-handoff.md) and [OpenAPI contract](../../../docs/company-ai-access-openapi.json) to the Flutter engineer. The default approval page is `/company-ai/setup`, with `/company-ai/portal/` reserved for the Flutter build. The feature retains the existing Keycloak subject budget mechanism. The CLI and WebUI share the development US$1 per day allowance. Production runs a separate Company AI Access service with its own device registry.
 
-啟用後日常檢查及停止 dev 時，另將 `ai-gateway-dev-ai-access` 納入服務清單。私密設定與 registry 不可同步到正式環境。Windows 真正的 DPAPI、瀏覽器確認和 Claude Code 啟動須依交接指引在 Windows 驗收。
+After enabling the service, include `ai-gateway-dev-ai-access` in routine checks and in the service list when stopping development. Keep its private settings and registry separate from production. Follow the handover guide on Windows to test actual DPAPI storage, browser approval and Claude Code launch.
 
-停止 dev（保留資料）：
+Stop the development services while retaining data.
 
 ```bash
 systemctl --user stop ai-gateway-dev-relay ai-gateway-dev-webui ai-gateway-dev-litellm ai-gateway-dev-db

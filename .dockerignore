@@ -5,6 +5,7 @@
 !pyproject.toml
 !uv.lock
 !README.md
+!README-zh-tw.md
 !CONTRIBUTING.md
 !LICENSE
 !examples/__init__.py

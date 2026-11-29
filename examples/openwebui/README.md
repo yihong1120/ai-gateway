@@ -1,100 +1,69 @@
-# Open WebUI 整合
+# Open WebUI integration
 
-安裝、測試與發布統一使用根目錄的 [開發指南](../../CONTRIBUTING.md)。
+[English](README.md) | [繁體中文（台灣）](README-zh-tw.md)
 
-本目錄保留 WebUI 的應用組裝、啟動與 Function 入口；上游 WebUI 由獨立環境安裝。
-原根目錄 `openwebui/functions/` 已移至這裡，不保留重複副本。
+For installation, testing and release procedures, see the [contributor guide](../../CONTRIBUTING.md).
 
-| 位置 | 責任 |
-|---|---|
-| `functions/company_agent_pipe.py` | 公司工作助理入口，委派給 `company_agent` |
-| `functions/official_document_processor_pipe.py` | 公文處理入口，委派給 `examples.official_document_workflow` |
-| `functions/my_daily_usage_pipe.py` | 登入者本人的當日用量與額度 |
-| `functions/keycloak_subject_budget_filter.py` | 從可信登入身分取得 Keycloak subject，傳給 LiteLLM 計費 |
-| `app.py`、`serve.py` | 組裝產品路由與資源生命週期，統一 WebUI 啟動入口 |
-| `smoke.py` | 明確執行的 WebUI 模型清單、登入者串流與選用帳務核對 |
+This directory contains the WebUI application assembly, launcher and Function entry points. Install upstream WebUI in a separate environment. The Function sources formerly under the root `openwebui/functions/` directory moved here.
 
-Function 檔案是由 WebUI 載入的原始碼入口；只匯入 `examples.openwebui.functions`
-不會自動載入這些檔案，也不會連線、安裝 Function 或執行部署。
-各 Function 的 ID、設定及行為沿用原本契約；核心工作流留在各自的產品套件。
+| Location | Responsibility |
+| --- | --- |
+| `functions/company_agent_pipe.py` | Company assistant entry point, delegates to `company_agent` |
+| `functions/official_document_processor_pipe.py` | Official document entry point, delegates to `examples.official_document_workflow` |
+| `functions/my_daily_usage_pipe.py` | The signed-in user's usage and budget for today |
+| `functions/keycloak_subject_budget_filter.py` | Gets the Keycloak subject from a trusted login identity and supplies it to LiteLLM for billing |
+| `app.py`, `serve.py` | Assemble product routes and resource lifecycles, and start WebUI |
+| `smoke.py` | Opt-in check of the WebUI model list, signed-in streaming and optional billing reconciliation |
 
-`examples.openwebui` 與 `examples.openwebui.functions` 隨 Python 套件發佈。
-公司助理部署工具以 `importlib.resources` 讀取已安裝的 Function 原始碼，不再依賴 repo 根目錄。
-其他 repo 操作工具使用新的 `examples/openwebui/functions/` 路徑。
-B 機專用的舊升級／探測腳本已移除，歷史驗證見
-[Open WebUI 升級紀錄](../../docs/openwebui-upgrade-0.12.4-2026-10-27.md)。
+WebUI loads each Function from its source. Importing `examples.openwebui.functions` alone does not load the files, connect to a service, install Functions or deploy anything. Each Function retains its ID, configuration and behaviour. Each product package owns its core workflow.
 
-公文使用方式見[公文處理說明](../../docs/openwebui-official-document-processor.md)。
+`examples.openwebui` and `examples.openwebui.functions` ship with the Python package. The company assistant deployment tool uses `importlib.resources` to read the installed Function source without relying on the repository root. Other repository tools use `examples/openwebui/functions/`. The old host B upgrade and probe scripts have been removed. [Historical Open WebUI upgrade record](../../docs/openwebui-upgrade-0.12.4-2026-10-27.md)
 
-## 身分與本人用量邊界
+See the [official document guide](../../docs/openwebui-official-document-processor.md) for document processing.
 
-Filter 保留 Valves 與 `body.user` 防偽，使用宿主提供的可信身分投影；
-`examples.identity.adapters.webui.verified_user` 延遲呼叫宿主 resolver，取得已驗證使用者。`examples.identity.providers.subjects.linked_subject` 只解析可信
-provider links 的穩定 subject；JWT／OIDC／Keycloak 驗證仍由原身份權威負責。
+## Identity and personal usage
 
-`my_daily_usage_pipe.py` 只在 WebUI 邊界使用 `__request__.app.state.daily_usage`，
-將本人 subject 交給用量核心，再以共用 presentation 呈現。
-設定由 app factory 建立快照，HTTP client 在 app lifespan 建立及關閉；不逐次建立備援 client。
-查詢直接使用 LiteLLM reader，不呼叫公開 AI Usage HTTP API。
+The Filter retains its Valves and protects `body.user` against forgery. It uses the identity supplied by the trusted host. `examples.identity.adapters.webui.verified_user` calls the host resolver lazily to obtain a verified user. `examples.identity.providers.subjects.linked_subject` resolves a stable subject only from trusted provider links. The existing identity authority verifies JWTs, OIDC and Keycloak identities.
 
-`[webui]` 沿用 `LITELLM_USAGE_READER_KEY`、`LITELLM_USAGE_BASE_URL`、
-`LITELLM_DAILY_BUDGET_USD`，可另外指定 `AI_USAGE_LOCAL_MODEL_NAMES`。
-不載入整份 `[ai_usage]`，也不需要該 API 的 OIDC 設定或 gateway master key。
-reader key 需可完整讀取本人 spend logs；紀錄不完整時顯示待確認，不以部分資料計算剩餘額度。
-設定與共用查詢責任見 [用量服務](../ai_usage/README.md#webui-本人用量)。
+`my_daily_usage_pipe.py` uses `__request__.app.state.daily_usage` only at the WebUI boundary. It passes the user's subject to the usage core and renders the result with the shared presentation code. The app factory captures a settings snapshot. The app lifespan creates and closes the shared HTTP client. The query uses the LiteLLM reader directly, without a per-request fallback client or a call to the public AI Usage HTTP API.
 
-## 啟動
+`[webui]` uses `LITELLM_USAGE_READER_KEY`, `LITELLM_USAGE_BASE_URL`, `LITELLM_DAILY_BUDGET_USD` and optionally `AI_USAGE_LOCAL_MODEL_NAMES`. It requires neither the complete `[ai_usage]` section nor that API's OIDC settings or the gateway master key. The reader key must be able to read all spend logs for the user. Incomplete records result in a pending-verification message and no estimate of the remaining budget. [Usage service](../ai_usage/README.md#personal-usage-in-webui)
 
-在已安裝 Open WebUI 宿主與本 repo 應用依賴的 Python 環境中，
-沿用既有私人環境、`WEBUI_SECRET_KEY` 與 `DATA_DIR` 執行：
+## Signing in with Visionnaire SSO
+
+The production site offers only Visionnaire SSO. Set `ENABLE_LOGIN_FORM = "false"` and `OAUTH_AUTO_REDIRECT = "true"` in `[webui]`. After restart, the login page redirects the browser straight to Keycloak. A valid Keycloak session returns the user to WebUI. Otherwise Keycloak prompts for login. Operators can open `/auth?form=true` to select SSO manually. Check the public `/api/config` for `oauth.auto_redirect` set to `true` and `oidc` as the sole entry in `oauth.providers`.
+
+## Starting WebUI
+
+The production host was verified with `open-webui==0.13.5` on 26 November 2026. When rebuilding, install this exact version into a separate host environment and use the custom launcher below with the site's verified overlay. [Open WebUI v0.13.5](https://github.com/open-webui/open-webui/releases/tag/v0.13.5)
+
+In a Python environment with the WebUI host and this repository's application dependencies installed, use the existing private environment, `WEBUI_SECRET_KEY` and `DATA_DIR`.
 
 ```bash
 ai-gateway exec webui -- python -m examples.openwebui.serve
 ```
 
-ASGI factory 為 `examples.openwebui.app:create_app`。組裝入口只安裝一次各產品路由、
-排程與資源生命週期；共用基礎由 `examples.shared.runtime` 提供。
-公文套件不再持有 WebUI 啟動器或應用轉接。更新現有環境時，必須同步更新 systemd
-啟動命令；範本集中在 [openwebui.service.example](../deployment/systemd/openwebui.service.example)，
-直接使用上述 canonical 入口，無需另外覆寫 EIP 啟動命令。範本不會自動修改或重啟正在運行的服務。
+The ASGI factory is `examples.openwebui.app:create_app`. It installs each product's routes, scheduling and resource lifecycle once. `examples.shared.runtime` supplies shared facilities. WebUI owns the launcher and app adapter formerly held by the document package. Update systemd's start command when upgrading an existing environment. The unit template uses the command above directly, with no EIP launch command override. A template change does not modify or restart a running service. [systemd unit template](../deployment/systemd/openwebui.service.example)
 
-既有部署需在 WebUI 宿主 Python 環境透過 pip 安裝新版 repo 應用套件，更新儲存的 Function 原始碼，
-並使用上述 canonical app factory，才能取得 app-owned 用量服務。Function ID 與檔名維持原樣；
-更新來源不會自動安裝套件、部署或重啟服務。
+Existing installations must install the updated application package into the WebUI host's Python environment with `uv pip install --python /path/to/webui/bin/python /path/to/dist/ai_gateway-0.1.0-py3-none-any.whl`, update the saved Function source and use the canonical app factory to obtain the app-owned usage service. Keep the existing Function IDs and filenames. Updating source alone does not install, deploy or restart the service.
 
-## 手動 smoke 驗證
+## Manual smoke test
 
-在已安裝 Open WebUI 宿主與本 repo 應用依賴的本機 Python 環境執行：
+Run in a local Python environment with the Open WebUI host and this repository's application dependencies installed.
 
 ```bash
 python -m examples.openwebui.smoke --help
 python -m examples.openwebui.smoke --base-url http://127.0.0.1:8080 --output /private/webui-smoke.json
 ```
 
-`--help` 只顯示參數。實際驗證需要已啟動的 WebUI，以及所選 WebUI 資料庫中的既有 operator；
-該帳號須已連結 OIDC subject，並具備 `gemini-3.5-flash-lite` 的使用權限及額度。
-工具使用目前 session stamp 產生三分鐘的 automation token，驗證 health、需登入的模型清單，
-再送出一次實際聊天並確認串流完整結束。它會消耗模型額度，不隨一般離線測試執行，
-報告及標準輸出不包含 token 或其他憑證；`--output` 請使用私人目錄。
+`--help` lists the arguments. A real test requires a running WebUI and an existing operator in the selected WebUI database. Link the account to an OIDC subject and grant it access to and quota for `gemini-3.5-flash-lite`. The tool uses the current session stamp to issue a three-minute automation token, checks health and the authenticated model list, then sends one real chat request and checks the stream ends cleanly. This consumes quota and runs separately from ordinary offline tests. Reports and standard output omit tokens and other credentials. Write `--output` to a private directory.
 
-設定預設讀取中央 `config.local.toml` 的 `[webui]`；`AI_GATEWAY_CONFIG` 可指定中央檔案，
-`--web-config /private/config.toml` 可明確選擇同一格式的檔案，也接受既有的 WebUI JSON 部署快照。
-設定及快照由共用設定模組讀取。
-`--base-url` 是這次要驗證的 WebUI origin，不另建立 WebUI 環境檔。
+By default, settings come from `[webui]` in the central `config.local.toml`. `AI_GATEWAY_CONFIG` can select a central file. `--web-config /private/config.toml` selects a file of the same format or an existing WebUI JSON deployment snapshot. The shared configuration module reads both. `--base-url` is the WebUI origin to check. It requires no separate WebUI environment file.
 
-需要核對本次請求的 LiteLLM 記名與費用時，在同一命令追加
-`--llm-config config.local.toml`。它只為這項選用核對讀取同一中央檔案的 `[litellm]`
-（也接受既有 LiteLLM JSON 快照），以回應的 request ID 比對帳務紀錄、operator subject 與實際費用。
-未指定時只驗證 WebUI 路徑；兩項核對共用中央設定，各自讀取所需區塊。
+To verify the request's LiteLLM attribution and cost, append `--llm-config config.local.toml`. This optional check reads `[litellm]` from the central file or accepts an existing LiteLLM JSON snapshot. It matches the response's request ID to the spend record, operator subject and actual cost. Without it, the test checks only the WebUI path. Both checks read their own section of the shared configuration.
 
-## 獨立公司 MCP的資源後端
+## Resource backend for the stand-alone company MCP service
 
-公開 MCP由 `company_mcp.serve` 的獨立程序提供，WebUI不再掛載公開 `/company-mcp`。
-WebUI保留本人綁定與確認頁，以及固定的私有 `POST /internal/company-mcp` authority：
-每次驗證 loopback來源、專用服務key與本人資源 OAuth assertion，逐次推導 owner並套用原ACL。
-此端點必須由 Nginx明確封鎖，不加入任何 BFF／公開轉送白名單。
+The separate `company_mcp.serve` process exposes the public MCP. WebUI hosts the user's bindings, confirmation pages and the private `POST /internal/company-mcp` authority. For each request, it verifies the loopback source, dedicated service key and the user's resource OAuth assertion, derives the owner and enforces the original ACL. Explicitly block this endpoint in Nginx and exclude it from BFF and public forwarding allowlists. Public `/company-mcp` is served only by the MCP process.
 
-`[webui]` 保留 IdP introspection secret及原本資料／加密金鑰，新增專用
-`COMPANY_MCP_BACKEND_KEY`。獨立 MCP使用者只能取得其專用 `[company_mcp]`設定檔。
-兩程序分別啟停；MCP重啟不會重啟 WebUI、公文worker或重新分析已保存的公文。
-配置與運行方式見[公司 MCP設計](../../docs/company-ai-codex-design.md)。
+`[webui]` retains the IdP introspection secret and existing data and encryption keys, with a dedicated `COMPANY_MCP_BACKEND_KEY`. The operating system user running the stand-alone MCP service must only be able to read its own `[company_mcp]` settings file. Start and stop the processes independently. Restarting MCP neither restarts WebUI or its document workers nor reanalyses saved documents. [Company MCP design and operation](../../docs/company-ai-codex-design.md)

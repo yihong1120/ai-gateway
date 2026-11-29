@@ -1,18 +1,18 @@
-🇬🇧 [English](./README.md) | 🇹🇼 [繁體中文](./README-zh-tw.md)
-
 # Database Management Backend
+
+[English](README.md) | [繁體中文（台灣）](README-zh-tw.md)
 
 Installation, testing and packaging follow the root [contributor guide](../../CONTRIBUTING.md).
 
 FastAPI service for user, group, feature, site, and stream-configuration
-management. `main.py` reads active stream configurations from this service, so
-this backend is the control plane for the live detection runtime.
+management. The neighbouring Construction-Hazard-Detection project's `main.py` reads the active stream configurations from this service to run live detection.
 
 ## Responsibilities
 
 - Authenticate users with a username or e-mail plus password, and refresh JWT
   tokens.
-- Manage users, pending signups, roles, and groups.
+- Let native apps exchange a one-use company enrolment code for a deployment ID and retrieve its Ed25519-signed configuration before sign-in.
+- Manage users, pending sign-ups, roles and groups.
 - Manage feature permissions by group.
 - Manage construction sites and user-site access.
 - Manage stream configurations, including camera URL, stream name, model key,
@@ -21,9 +21,8 @@ this backend is the control plane for the live detection runtime.
 ## Files
 
 - `app.py`: FastAPI application.
-- `deps.py`: JWT, role, and site-permission dependencies.
-- `routers/`: route modules for auth, users, groups, features, sites, and
-  streams.
+- `../identity/dependencies.py` supplies JWT, role and site-permission checks.
+- `routers/` exposes sites, streams, playback, deployments and device enrolment codes. The application also mounts the authentication, user, group and feature routes from `../identity/routers/`.
 - `schemas/`: Pydantic request and response models.
 - `services/`: async SQLAlchemy service layer.
 
@@ -41,7 +40,7 @@ uv run --frozen --no-dev --extra identity-services ai-gateway exec identity -- p
 
 OpenAPI docs are available at `http://127.0.0.1:8005/docs`.
 
-## Required Settings
+## Required settings
 
 Keep these values in the repository-root private `config.local.toml`, under its
 existing `[identity]` section. Use the public `config.example.toml` as the starting
@@ -69,6 +68,10 @@ BFF_SESSION_TTL_SECONDS = "2592000"
 MEDIA_SESSION_TTL_SECONDS = "600"
 PLAYBACK_STREAMING_API_URL = "http://127.0.0.1:8800"
 CORS_ALLOWED_ORIGINS = "https://changdar-server.mooo.com,https://visionnaire-cda17.web.app,http://localhost:3000,http://127.0.0.1:3000,http://localhost:5000,http://127.0.0.1:5000,http://localhost:8080,http://127.0.0.1:8080"
+DEPLOYMENT_API_BASE_PATH = "/hazard/api"
+DEPLOYMENT_REGISTRY_ED25519_PRIVATE_KEY = "load-from-secret-manager-only"
+DEPLOYMENT_REGISTRY_KEY_ID = "registry-ed25519-2026-01"
+DEPLOYMENT_REGISTRY_TTL_SECONDS = "86400"
 BREVO_API_KEY = "replace-with-your-brevo-api-key"
 MAIL_FROM = "verified-sender@example.com"
 MAIL_FROM_NAME = "Visionnaire"
@@ -86,13 +89,15 @@ not be exposed to any client. Flutter Web receives only an opaque HttpOnly
 session cookie. Native clients use OAuth Authorization Code + PKCE.
 `CORS_ALLOWED_ORIGINS` must list the exact Web origins that may send cookies;
 do not use `*` with credentialed requests.
+Supply `DEPLOYMENT_REGISTRY_ED25519_PRIVATE_KEY` as an Ed25519 PKCS#8 PEM through a KMS, secret manager or protected runtime environment variable. Keep it out of Git, client apps and API responses. The registry accepts `DEPLOYMENT_REGISTRY_TTL_SECONDS` from 1 to 86400 and refuses to sign if the private key is missing or invalid.
+
 When running with Docker Compose, set `PLAYBACK_STREAMING_API_URL` to
 `http://streaming-web-backend:8000`. Use `http://127.0.0.1:8800` only when the
 services are running directly on the host.
 
 ## Login
 
-`POST /auth/login` uses one account identifier field that accepts a username or
+`POST /login` uses one account identifier field that accepts a username or
 e-mail address:
 
 ```json
@@ -120,7 +125,15 @@ Authenticated users can manage login methods with:
 
 Unlinking the last remaining login method is rejected with `last_login_method`.
 
-## Native OAuth and Unified Playback
+### Shared sign-in for Keycloak and Open WebUI
+
+Visionnaire keeps authorisation for tenants, roles, groups, features, sites and streams. Keycloak handles accounts, passwords, MFA, recovery and SSO. With `OIDC_ENABLED=true`, the BFF uses the authorisation code flow with PKCE at `GET /bff/auth/oidc/login`. Protected APIs, including streaming, violations and FCM, validate the configured `OIDC_AUDIENCE`. Open WebUI uses a separate OIDC client in the same Keycloak realm, with tokens that exclude the `visionnaire-api` audience.
+
+Each Keycloak `sub` must be linked to a local user in `user_identities`. The neighbouring Construction-Hazard-Detection repository supplies `scripts/keycloak_link_users.py` to preview and apply the links after confirmation. This works independently of password hashes. See the [identity guide](../identity/README.md).
+
+After migration, set `OIDC_PASSWORDS_MANAGED_EXTERNALLY=true`. The forgot-password, reset-password, self-service password-change and two administrator password-change endpoints return the Keycloak Account Console URL. In the account settings UI, use `/bff/auth/account`. The switch disables the old password, Google, Apple and legacy refresh sign-ins. Existing users sign in again via `/bff/auth/oidc/login`.
+
+## Native OAuth and unified playback
 
 Flutter Web BFF routes are provided by the `examples/bff` module mounted in
 this same process. This service also retains Native OAuth and exposes the
@@ -149,6 +162,30 @@ Native: POST   /hazard/api/db_management/api/playback/walls
 Native: POST   /hazard/api/db_management/api/playback/sessions/renew
 Native: DELETE /hazard/api/db_management/api/playback/sessions/{id}
 ```
+
+A native app exchanges its company activation code before sign-in.
+
+```text
+POST /hazard/api/deployment-registry/v1/enrollments/exchange
+```
+
+The response contains only `deployment_id`. Use it to retrieve the deployment configuration.
+
+```text
+GET /hazard/api/deployment-registry/v1/deployments/{deployment_id}
+```
+
+Nginx forwards the public path to the separate `/deployment-registry/` router in the same process on port 8005. The router is outside `/db_management` and `/bff` and does not read Authorization, cookies, CSRF or refresh tokens. It returns a nine-field Ed25519-signed document with a lifetime of up to 24 hours. For the host-side Nginx fragment, see `deploy/tenant-deployments/README.md` in Construction-Hazard-Detection.
+
+Tenant and super administrators can create, list and revoke one-use device invitations for their current deployment.
+
+```text
+POST   /hazard/api/db_management/deployment-enrollment-codes
+GET    /hazard/api/db_management/deployment-enrollment-codes
+DELETE /hazard/api/db_management/deployment-enrollment-codes/{id}
+```
+
+POST accepts only a lifetime such as `{"expires_in_minutes":30}`, from 1 to 1440 minutes. Only the successful POST response contains the new code. List and audit responses omit the code and verifier. Web clients use `/bff/db_management/deployment-enrollment-codes`. The BFF uses the HttpOnly session to look up the server-side token and checks Origin and CSRF on POST and DELETE.
 
 Single-camera playback returns `mode: "single"` and `hls_url`.
 Multi-camera walls return `mode: "multi_stream"`, `layout: "responsive"`, and
@@ -200,7 +237,7 @@ APPLE_REDIRECT_URI = "https://changdar-server.mooo.com/hazard/api/db_management/
 APPLE_PRIVATE_KEY_PATH = "config/secrets/apple/AuthKey_NGC4QBS7ZY.p8"
 ```
 
-## Password Reset
+## Password reset
 
 `POST /password/forgot` always returns:
 
@@ -210,15 +247,13 @@ APPLE_PRIVATE_KEY_PATH = "config/secrets/apple/AuthKey_NGC4QBS7ZY.p8"
 }
 ```
 
-If the e-mail belongs to a user, the backend stores only a SHA-256 hash of a
-one-time reset token in Redis with `PASSWORD_RESET_TOKEN_TTL_SECONDS`, then
+If the email address belongs to a user, the backend stores the SHA-256 hash of a single-use reset token in PostgreSQL with a lifetime of `PASSWORD_RESET_TOKEN_TTL_SECONDS`, then
 sends `APP_PUBLIC_URL/reset_password?token={raw_reset_token}` through Brevo.
 
 `POST /password/reset` accepts the raw token from the URL and a new password.
-The token is deleted after a successful reset, and the user's cached JWT
-session data is removed from Redis.
+The successful reset consumes the token and changes the password in one transaction. The service revokes existing local sessions in Redis.
 
-## Stream Configuration And Runtime
+## Stream configuration and runtime
 
 Stream rows with recognition enabled during their configured working hours
 drive the main detection workflow:
@@ -253,7 +288,7 @@ python -m examples.identity.migrations
 Use the same `SQLALCHEMY_DATABASE_URI` / `DATABASE_URL` configuration as the
 identity app. This upgrades the account-action table and widens `users.status`
 for `pending_admin_approval`; ordinary startup checks the version and does not
-run DDL. New installations using `AUTO_CREATE_SCHEMA=true` also initialize this
+run DDL. New installations using `AUTO_CREATE_SCHEMA=true` also initialise this
 migration after creating the base tables.
 
 Verification and password-reset links now use PostgreSQL token hashes. Previous

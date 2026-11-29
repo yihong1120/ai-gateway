@@ -89,11 +89,11 @@ PostgreSQL PoolScope 追蹤 owner 與活躍交易，共用同一 DSN 的 pool；
 | 可重建分析 cache | 先預覽，再明確指定條件分批清理 |
 
 容量預設使用 relation size 與估算筆數，缺少統計標示 unknown；只對指定資料表精確計數。
-清理不在匯入期執行，CLI 見 [共用 runtime](../examples/shared/runtime/README.md)。
+清理不在匯入期執行，CLI 見 [共用 runtime](../examples/shared/runtime/README-zh-tw.md)。
 
 用量資料先轉為 UsageFact，個人／管理／模型／來源共用單一 Decimal 累計模型。
 summary 不建立整批明細模型，明細只建立當頁；超出完整讀取上限回傳失敗，
-不把截斷資料當成完整金額。範圍與權限見 [用量服務](../examples/ai_usage/README.md)。
+不把截斷資料當成完整金額。範圍與權限見 [用量服務](../examples/ai_usage/README-zh-tw.md)。
 
 ## 身分與帳號動作
 
@@ -138,4 +138,4 @@ Function 與設定，再啟動驗證；不以目錄整理自動部署或套用�
 驗證使用隔離 PostgreSQL／Redis、模型與宿主替身，涵蓋 CLI、乾淨 sdist／wheel、
 repo 外匯入及部署產物。評測以共用 sandbox／合成 fixture 執行，不匯入測試案例；
 正式 wheel 排除 `company_agent.tests`，測試仍保留在 repo。額外容器、PowerShell、真實供應商及本機歷史封存位元組核對
-依執行條件明確回報略過，不宣稱已完成。入口及報告方式見 [部署工具](../examples/deployment/README.md)。
+依執行條件明確回報略過，不宣稱已完成。入口及報告方式見 [部署工具](../examples/deployment/README-zh-tw.md)。

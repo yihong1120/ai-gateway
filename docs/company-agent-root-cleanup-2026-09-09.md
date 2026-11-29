@@ -1,7 +1,7 @@
 # Company Agent 根目錄精簡驗收
 
 日期：2026-09-09。這次是檔案分類、引用更新及維護入口整理，不是改寫 LangGraph 執行引擎。
-現行維護導覽見 [公司助理 README](../company_agent/README.md)。
+現行維護導覽見 [公司助理 README](../company_agent/README-zh-tw.md)。
 
 ## 實際變更
 

@@ -337,7 +337,7 @@ Flutter repository 的 summary／users／records 請各增加 `String? source` �
 
 其他環境仍須設定唯讀的 `AI_USAGE_ADMIN_DATABASE_URL` 並重啟 AI Usage 服務，
 才能呼叫管理功能。
-設定方法見 [後端 README](../examples/ai_usage/README.md#管理用量端點與部署)。
+設定方法見 [後端 README](../examples/ai_usage/README-zh-tw.md#管理用量)。
 未設定會回傳 `503 ai_usage_admin_not_configured`，不能當成「沒有用量」。
 
 所有平台沿用既有 BFF session 登入與同一個保存 cookie 的 HTTP client。

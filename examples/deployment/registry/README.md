@@ -1,13 +1,14 @@
-# 部署註冊服務
+# Deployment registry
 
-由 `examples.db_management.app:app` 掛載的 router，前綴為 `/deployment-registry`。
+[English](README.md) | [繁體中文（台灣）](README-zh-tw.md)
 
-- `router.py`：註冊碼交換與部署文件查詢入口。
-- `schemas.py`：HTTP 請求與回應契約。
-- `service.py`：部署／租戶狀態、流程協調與註冊文件簽署。
-- `enrollments.py`：註冊碼驗證、限流與原子兌換。
+The router is mounted by `examples.db_management.app:app` under `/deployment-registry`.
 
-Redis 原子計數使用共用實作；沒有獨立的簽署轉接或私有 Lua 副本。
+- `router.py` handles enrolment code exchange and requests for deployment documents.
+- `schemas.py` defines HTTP requests and responses.
+- `service.py` manages deployment and tenant state, coordinates operations and signs registry documents.
+- `enrollments.py` validates enrolment codes, rate-limits requests and redeems codes atomically.
 
-使用共用認證模型、資料庫 session 與 Redis 依賴；不另建應用或第二份 ORM registry。
-設定與啟動方式見 [服務總覽](../../README.md)。
+Redis counters use the shared atomic implementation. There is no separate signing adapter or private copy of the Lua scripts.
+
+The service uses the application's authentication models, database sessions and Redis dependencies, with one application and ORM registry. Configuration and start-up instructions are in the [service overview](../../README.md).

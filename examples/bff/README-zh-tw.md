@@ -1,13 +1,12 @@
-# Web Backend-for-Frontend
+# 瀏覽器後端（BFF）
 
-安裝、測試與發布統一使用根目錄的 [開發指南](../../CONTRIBUTING.md)。
+[English](README.md) | [繁體中文（台灣）](README-zh-tw.md)
 
-Web BFF 是獨立的程式碼模組，由 `examples.db_management.app` 掛載在共同的
-FastAPI process（port `8005`），並由 Nginx 以 `/bff/` 對外提供。它負責 Web
-opaque session cookie、CSRF、JWT refresh，以及只允許固定 service 的 HTTP
-proxy。
+安裝、測試與發布方式見根目錄的[開發指南](../../CONTRIBUTING.md)。
 
-啟動方式：
+BFF 是獨立的程式碼模組，由 `examples.db_management.app` 掛載，與管理應用程式共用監聽連接埠 `8005` 的 FastAPI 程序。Nginx 透過 `/bff/` 對外提供服務。BFF 管理瀏覽器的工作階段 Cookie、檢查 CSRF 權杖、更新 JWT，並透過 HTTP 將請求轉送至允許的後端服務。瀏覽器收到的 Cookie 只含工作階段識別碼。
+
+使用以下指令啟動共用程序。
 
 ```bash
 uv run --frozen --no-dev --extra identity-services ai-gateway exec identity -- python -m uvicorn examples.db_management.app:app \
@@ -17,85 +16,57 @@ uv run --frozen --no-dev --extra identity-services ai-gateway exec identity -- p
   --timeout-graceful-shutdown 10
 ```
 
-公開路徑：
+BFF 對外提供以下路徑。
 
 - `GET /bff/auth/session`
 - `GET /bff/auth/csrf`
 - `POST /bff/auth/logout`
-- `GET /bff/auth/oidc/logout?state=...`（僅供登出後立即頂層導向）
+- `GET /bff/auth/oidc/logout?state=...`（僅供登出後立即在瀏覽器頂層開啟，一次有效）
 - `GET /bff/auth/oidc/login?return_to=/...`
-- `GET /bff/auth/oidc/callback`（僅供 Keycloak callback）
-- `GET /bff/auth/account`（開啟 Keycloak Account Console）
+- `GET /bff/auth/oidc/callback`（僅供 Keycloak 完成登入後回呼）
+- `GET /bff/auth/account`（開啟 Keycloak 帳號管理主控台）
 - `/bff/{allowlisted-service}/*`
 
-部署提供 `https://<app-host>/login` 作為主 App 的 OIDC 登入入口；它會安全地導向
-`/bff/auth/oidc/login`，再由 Keycloak 完成帳密、hCaptcha 與 MFA（如有設定）。
+主應用程式的 OIDC 登入網址為 `https://<app-host>/login`，會將使用者重新導向 `/bff/auth/oidc/login`。Keycloak 負責帳號密碼驗證，並依設定執行 hCaptcha 與多因素驗證（MFA）。
 
-正式 service 名稱為 `chat`、`db_management`、`detection`、`fcm`、`files`、
-`streaming`、`streaming_web` 與 `violations`。例如，站點列表使用
-`GET /bff/db_management/list_sites`。
+可代理的服務名稱為 `chat`、`db_management`、`detection`、`fcm`、`files`、`streaming`、`streaming_web` 與 `violations`。例如，使用 `GET /bff/db_management/list_sites` 可列出站點。
 
-違規列表與詳情回應中的 `image_url`、`thumbnail_url` 會由 BFF 改寫為
-`/bff/violations/...`，使證據圖片維持走同源、以 Cookie 驗證的路徑，而不會讓
-瀏覽器直接存取違規服務的內部根路由。
+BFF 會將違規清單與詳細資料中的 `image_url`、`thumbnail_url` 改寫為 `/bff/violations/...`。瀏覽器透過同源路徑與工作階段 Cookie 取得證據圖片，違規服務的根路徑僅供內部使用。
 
-所有變更狀態的 request 都必須送允許的 `Origin` 與 `X-CSRF-Token`。
+所有會變更狀態的請求都必須帶上允許的 `Origin` 與有效的 `X-CSRF-Token`。
 
-## Keycloak / OpenID Connect 單一登入
+## Keycloak 與 OpenID Connect 單一登入
 
-本部署已啟用 OIDC-only；Web 前端登入按鈕必須導向：
+本部署僅啟用 OIDC 登入。網頁版的登入按鈕應導向 BFF 登入端點，並以 `return_to` 指定登入後返回的路徑。
 
 ```text
 GET /bff/auth/oidc/login?return_to=/violations
 ```
 
-BFF 會產生一次性的 `state`、S256 PKCE verifier，並把 Keycloak access/refresh token
-加密保存在 Redis；瀏覽器只會收到既有的 HttpOnly session cookie。callback 會先驗證
-Keycloak access token 的簽章、issuer 和 `OIDC_AUDIENCE`，再以 Keycloak `sub` 對應本機
-`user_identities(provider=keycloak)`；本機的 tenant、角色、群組、site 與 feature 權限仍是
-唯一授權來源。
+BFF 會產生一次性的 `state` 與 S256 PKCE 驗證碼，將 Keycloak 存取權杖與更新權杖加密存入 Redis。瀏覽器只會收到設有 HttpOnly 屬性的工作階段 Cookie。收到回呼後，BFF 先驗證存取權杖的簽章、簽發者及目標對象（`OIDC_AUDIENCE`），再用 Keycloak 的 `sub` 對應本機的 `user_identities(provider=keycloak)`。系統仍以本機的租戶、角色、群組、站點與功能權限紀錄決定使用者能執行哪些操作。
 
-Web BFF 只請求一般 refresh token，**不請求** `offline_access`。每次 refresh 都會延長
-同一個 Keycloak 線上 SSO session，因此 Visionnaire 與 Keycloak Account Console 在同一個
-瀏覽器中不會互相要求第二次登入。SSO idle 或最大期限到期時，兩者會一起要求重新驗證；這是
-帳號中心與主 App 共用安全邊界，而不是讓 BFF 以離線 token 無期限維持登入。
+BFF 只請求一般更新權杖，會略過 `offline_access` 權限範圍。每次更新都會延長同一個 Keycloak 線上單一登入（SSO）工作階段。在同一個瀏覽器裡，使用者登入 Visionnaire 後可直接開啟 Keycloak 帳號管理主控台。當閒置時間或工作階段總長達到上限時，兩者都會要求重新驗證。
 
-Web 登出一律先以 CSRF 保護呼叫 `POST /bff/auth/logout`。OIDC session 的回應會帶有一次性、
-不含 token 的 `global_logout_url`；前端必須用頂層瀏覽器導向該 URL。後端會清除 BFF cookie，
-再以 Keycloak 自己的 HttpOnly SSO cookie 導向 RP-initiated logout，結束同一個瀏覽器 SSO
-session。不要在 Flutter Web 自行拼接 Keycloak logout URL、讀取 token 或以 background fetch
-跟隨 redirect。
+網頁版登出時，先以受 CSRF 保護的 `POST /bff/auth/logout` 發出請求。若使用 OIDC 工作階段，回應會包含一次有效且不含權杖的 `global_logout_url`。Flutter Web 清除介面上的登入狀態後，必須在瀏覽器頂層開啟這個網址。BFF 會清除自己的 Cookie，再將瀏覽器導向 Keycloak，透過 Keycloak 的 HttpOnly SSO Cookie 完成由應用程式發起的登出（RP-Initiated Logout）並結束該工作階段。請直接使用回傳的網址，避免自行組合 Keycloak 登出網址或用背景請求跟隨重新導向。OAuth 權杖須留在伺服器端，不得讓 JavaScript 讀取，也不得放入瀏覽器儲存空間或登出網址。
 
-`OIDC_AUDIENCE` 必須是 Visionnaire 專用的 Keycloak audience（建議
-`visionnaire-api`）。不要把它加到 Open WebUI client 的 token；Open WebUI 與
-Visionnaire 必須使用不同 client，否則 Open WebUI token 可能被誤用於 Visionnaire API。
+將 `OIDC_AUDIENCE` 設為 Visionnaire 在 Keycloak 中專用的權杖目標對象，例如 `visionnaire-api`。Open WebUI 與 Visionnaire 必須各自註冊 OIDC 用戶端，Open WebUI 的權杖不得包含這個目標對象，以免該權杖可用來呼叫 Visionnaire API。
 
-需要保留 Web 的 Google／Apple 品牌按鈕時，只能導向
-`/bff/auth/oidc/login?return_to=/&idp_hint=google` 或 `idp_hint=apple`。BFF 只轉送
-allow-list provider hint 給 Keycloak；不接受、驗證或儲存第三方 social token。
+若網頁要保留 Google 或 Apple 的品牌登入按鈕，Google 按鈕應導向 `/bff/auth/oidc/login?return_to=/&idp_hint=google`，Apple 按鈕則在同一路徑使用 `idp_hint=apple`。BFF 只會將允許的身分提供者提示轉送給 Keycloak。第三方登入權杖由 Keycloak 接收與驗證，BFF 不接收、驗證或儲存這些權杖。
 
-完成帳號切換後，帳號設定中的「變更密碼」請連到 `/bff/auth/account`。開啟
-`OIDC_PASSWORDS_MANAGED_EXTERNALLY=true` 時，舊的 Visionnaire 密碼變更與重設 API
-會回傳 `409 password_managed_by_identity_provider` 與 Keycloak Account Console URL，不再
-寫入本機 `password_hash`。同一開關也會停用舊的帳密、Google、Apple 與 legacy refresh
-登入路徑；登入按鈕必須使用 `/bff/auth/oidc/login`。hCaptcha 僅在 Keycloak login theme
-顯示並由 Keycloak server-side Provider 驗證，Web 不得重複嵌入或傳送 hCaptcha token。
+帳號改由 Keycloak 管理後，請將帳號設定中的「變更密碼」連到 `/bff/auth/account`。設為 `OIDC_PASSWORDS_MANAGED_EXTERNALLY=true` 後，舊版 Visionnaire 密碼變更與重設 API 會回傳 `409 password_managed_by_identity_provider` 及 Keycloak 帳號管理主控台的網址，不再寫入本機 `password_hash`。這項設定也會停用舊版帳號密碼登入、Google 與 Apple 登入，以及舊版權杖更新路徑。登入按鈕必須使用 `/bff/auth/oidc/login`。hCaptcha 只顯示在 Keycloak 的登入頁面，由 Keycloak 伺服器端的提供者元件驗證。網頁用戶端不得再次嵌入 hCaptcha 或傳送其權杖。
 
 ## 推播裝置註冊
 
-Flutter Web 在 BFF 登入成功後，先以 `GET /bff/auth/csrf` 取得 CSRF token，
-再使用下列路徑註冊 Firebase 裝置 token：
+Flutter Web 透過 BFF 登入後，先呼叫 `GET /bff/auth/csrf` 取得 CSRF 權杖，再透過以下端點註冊 Firebase 裝置權杖。
 
 ```text
 PUT /bff/fcm/devices
 X-CSRF-Token: <csrf-token>
 ```
 
-BFF 會在伺服器端注入 bearer token；瀏覽器程式不得讀取或自行傳送 access token。
-JSON body 只能包含 `device_token`、`device_lang` 與 `platform`（`web`）。
+BFF 會在伺服器端加上 Bearer 權杖。瀏覽器程式不得讀取或自行傳送存取權杖。JSON 請求本文只能包含 `device_token`、`device_lang` 與 `platform`，其中 `platform` 的值為 `web`。
 
-直播播放不使用獨立的 BFF playback service。Flutter Web 經由既有 allow-listed
-`db_management` proxy；Native 則以 public API root 呼叫同一個 facade：
+直播播放沿用既有的 `db_management` 服務。Flutter Web 經由 BFF 代理，原生用戶端則從公開 API 的根路徑呼叫相同的播放介面。
 
 ```text
 Web:    POST   /bff/db_management/api/playback/sessions
@@ -109,7 +80,14 @@ Native: POST   /hazard/api/db_management/api/playback/sessions/renew
 Native: DELETE /hazard/api/db_management/api/playback/sessions/{id}
 ```
 
-即使 response 含 Native 格式的 `renew_endpoint`，Web 仍必須維持 BFF path 續租。
+即使回應中的 `renew_endpoint` 採用原生用戶端的路徑格式，網頁版仍須透過 BFF 路徑延長播放工作階段。
 
-保留獨立 package 可維持清楚的安全邊界，同時不增加另一個 process、DB pool 與
-部署單元。
+BFF 的存取控制集中在獨立套件中，部署時與管理應用程式共用程序、資料庫連線池及部署單元。
+
+## 原始碼與部署
+
+`proxy.py` 協調允許轉送的請求。`proxy_tokens.py` 負責更新權杖與核對工作階段，`proxy_http.py` 與 `proxy_streams.py` 處理 HTTP 與 SSE 傳輸。`proxy_headers.py` 與 `proxy_responses.py` 依轉送規則轉換標頭及回應。`proxy_config.py` 在各應用程式中建立一次 BFF 設定，建立後即固定。應用程式負責管理各組具名設定所對應的 HTTP 用戶端，並在關閉時釋放資源。
+
+執行 `python -m examples.bff.deployment STAGE` 會產生 `identity-services.zip` 及採用第 2 版格式的 `bff-artifact.json`。套件包含 BFF、身分驗證、管理、部署註冊及共用模組，部署時必須使用完整套件。啟用工具會逐一驗證模組，將完整原始碼放入以 SHA-256 命名的目錄，再備份並更新 systemd 設定覆寫檔，讓 BFF 以 `python -B -m examples.bff.serve --config PRIVATE_CONFIG` 啟動。回復版本時，工具會還原原先的設定與啟動指令，其他服務可繼續使用原本的工作目錄。切換版本前應先安裝 `identity-services` 的執行期相依套件。
+
+發布套件使用 `identity/models/` 作為唯一的模型註冊入口，亦包含 `identity/settings/` 與 `examples/identity/accounts/`。各應用程式會各自建立身分提供者驗證、原生用戶端驗證交易、本機帳號及 Keycloak 管理所需的元件，並各自管理其 HTTP 用戶端與 JWKS 快取。

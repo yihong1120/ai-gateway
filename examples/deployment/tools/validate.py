@@ -88,12 +88,38 @@ def pytest_targets():
     return targets
 
 
+def check_readme_pairs(names):
+    english = {Path(name).parent for name in names if Path(name).name == 'README.md'}
+    chinese = {Path(name).parent for name in names if Path(name).name == 'README-zh-tw.md'}
+    missing = sorted(str(path) for path in english ^ chinese)
+    if missing:
+        raise RuntimeError('Missing a README translation in ' + ', '.join(missing))
+
+
+def check_source_readmes():
+    listing = subprocess.check_output(
+        [
+            'rg', '--files', '--null', '--hidden', '--no-require-git',
+            '-g', '!.git/', '-g', 'README.md', '-g', 'README-zh-tw.md',
+        ],
+        cwd=ROOT,
+    )
+    names = os.fsdecode(listing).rstrip('\0').split('\0')
+    check_readme_pairs(names)
+    for name in names:
+        header = (ROOT / name).read_text(encoding='utf-8').splitlines()[:5]
+        if not any('(README.md)' in line and '(README-zh-tw.md)' in line for line in header):
+            raise RuntimeError('Missing README language links in ' + name)
+
+
 def artifacts(output, env):
 
     source = next((output / 'build').glob('*.tar.gz'))
     with tarfile.open(source) as archive:
         names = {name.split('/', 1)[1] for name in archive.getnames() if '/' in name}
+        check_readme_pairs(names)
         required_sources = {
+            'README.md', 'README-zh-tw.md',
             'config.example.toml', 'CONTRIBUTING.md', 'Dockerfile', '.dockerignore', 'docker-compose.yml', 'uv.lock',
             'examples/litellm/config.yaml', 'examples/litellm/profiles/dev.yaml', 'examples/litellm/local/vllm.example.yaml',
             'examples/official_document_workflow/deployment/ocr/vllm.example.yaml',
@@ -111,12 +137,17 @@ def artifacts(output, env):
     target = output / 'installed-wheel'
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
+        check_readme_pairs(names)
+        deployment_files = {
+            'examples/deployment/__init__.py', 'examples/deployment/cli.py',
+            'examples/deployment/README.md', 'examples/deployment/README-zh-tw.md',
+        }
         if any(
             n.startswith((
                 'deploy/', 'gateway_services/', 'gateway_runtime/', 'official_document_workflow/', 'examples/deployment_registry/', 'examples/auth/', 'infra/',
                 'examples/litellm/', 'examples/openwebui/pipelines/', 'examples/openwebui/deployment/', 'pipelines/', 'company_ai_access/', 'examples/deployment/archive/',
             ))
-            or (n.startswith('examples/deployment/') and n not in {'examples/deployment/__init__.py', 'examples/deployment/cli.py'} and not n.startswith('examples/deployment/registry/'))
+            or (n.startswith('examples/deployment/') and n not in deployment_files and not n.startswith('examples/deployment/registry/'))
             or n == 'examples/configuration.py'
             or n == 'examples/openwebui/identity.py'
             or n.startswith('company_agent/tests/')
@@ -233,6 +264,7 @@ assert not any(n in {'deploy','examples.configuration'} or n.startswith(('deploy
     _release_imports.build(ROOT, output / 'company-ai-source.zip', '1.1.9', 'https://changdar-server.mooo.com')
     with zipfile.ZipFile(output / 'company-ai-source.zip') as archive:
         names = set(archive.namelist())
+        check_readme_pairs(names)
         if not {'examples/shared/config.py', 'examples/deployment/cli.py'} <= names or 'examples/configuration.py' in names:
             raise RuntimeError('Company AI source bundle is missing canonical configuration or CLI modules.')
         if any(name.startswith('examples/deployment/tools/') for name in names):
@@ -290,6 +322,7 @@ def main():
         report['phases'].append({'name': name, 'status': 'passed', 'seconds': round(time.monotonic() - start, 2)})
 
     try:
+        phase('bilingual READMEs', check_source_readmes)
         phase(
             'static checks',
             lambda: execute(

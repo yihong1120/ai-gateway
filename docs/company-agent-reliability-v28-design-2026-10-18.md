@@ -63,4 +63,4 @@ Word／PPT統計文字改為完整數值token比對，避免356.1被誤認成356
 
 本批Office測試條件另提供[Flash候選設定](../company_agent/configs/archive/config.office-v28-flash.example.json)與[Argon對照設定](../company_agent/configs/archive/config.office-v28-argon.example.json)，兩份只有data模型不同，皆為300秒請求、600秒工作、40次呼叫及4096 tokens。這些是另存的可審閱範例，不會自動套用；state_dir、來源綁定與部署仍需依實際服務配置。本批沒有測試大量並行負載，也沒有啟用NAS／EIP／公開查詢或圖片能力。
 
-模型替換需以本版來源、工具與獨立判分重跑完整比較；執行方式見[模型替換評測](../company_agent/evals/README.md#data-角色的模型替換評測)。不同版本結果不混算，也不預設新版通過。
+模型替換需以本版來源、工具與獨立判分重跑完整比較；執行方式見[模型替換評測](../company_agent/evals/README-zh-tw.md#data-角色的模型替換評測)。不同版本結果不混算，也不預設新版通過。

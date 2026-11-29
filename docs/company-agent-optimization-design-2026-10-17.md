@@ -164,7 +164,7 @@ python -m company_agent.evals.comparison --output /tmp/optimization-manifest.jso
   --arms company_hybrid_lite company_mixed company_chat_lite company_chat_argon
 ```
 
-評測工具、隔離設定、失敗紀錄與費用核對方式見[評測說明](../company_agent/evals/README.md)。不同版本與執行批次分開記錄，舊模型數據不作為目前版本的驗收證據。
+評測工具、隔離設定、失敗紀錄與費用核對方式見[評測說明](../company_agent/evals/README-zh-tw.md)。不同版本與執行批次分開記錄，舊模型數據不作為目前版本的驗收證據。
 
 ### v27 分工驗證
 

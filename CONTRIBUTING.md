@@ -1,13 +1,12 @@
 # 開發與貢獻
 
-本文件集中安裝、測試及發布方式。服務用途與啟動模組見 [功能索引](examples/README.md)，
+本文件集中安裝、測試及發布方式。服務用途與啟動模組見 [功能索引](examples/README-zh-tw.md)，
 應用資源與資料契約見 [架構說明](docs/runtime-refactor.md)。
 
 ## 環境與依賴
 
 應用程式需要 Python 3.11 以上，LiteLLM server 需要 Python 3.12 以上。
-使用根目錄 `pyproject.toml` 與 `uv.lock`。所有 Python runtime 在這裡宣告及鎖定，
-不另維護功能目錄的 requirements 或私人套件清單。依角色選擇安裝組合；部署環境集中在根目錄 TOML，產品目錄只維護模型政策與業務設定。
+本專案管理的 Python 服務與工具共用根目錄的 `pyproject.toml` 與 `uv.lock`。依服務或工作角色選擇安裝組合，各功能目錄沿用同一份鎖檔。部署環境集中在根目錄 TOML，產品目錄維護模型政策與業務設定。
 
 | 安裝組合 | 責任 |
 | --- | --- |
@@ -20,11 +19,11 @@
 | group `litellm` | 獨立 LiteLLM server runtime，Python 3.12 以上 |
 | group `office-worker`／`cad-worker` | 各自隔離的工作容器依賴，Python 3.11 以上 |
 
-安裝 uv 0.9.9（與 CI／建置工具一致），在 repo 根目錄以 `--all-extras` 安裝全部應用及預設 dev 組：
+安裝 uv 0.9.9（與 CI／建置工具一致），在 repo 根目錄以 `--all-extras` 安裝全部應用及預設 dev 組。以下使用 Python 3.12。目前鎖定的 `psycopg-binary` 為 Python 3.11 至 3.14 提供 wheel，使用 Python 3.15 會使這組安裝失敗。
 
 ```bash
 python -m pip install uv==0.9.9
-uv sync --frozen --all-extras
+uv sync --frozen --all-extras --python 3.12
 source .venv/bin/activate
 ```
 
@@ -48,6 +47,12 @@ UV_PROJECT_ENVIRONMENT="$HOME/.local/share/ai-gateway/venvs/litellm" uv sync --f
 不要以 `--all-groups` 混裝 server／worker。Open WebUI 仍由既有宿主環境安裝；
 `--all-extras` 只涵蓋本 repo 的應用，不能重建 WebUI 宿主或 GPU driver／模型權重。
 正常產品依賴不含 LiteLLM SDK；dev 組僅為評測價格表使用 SDK，不安裝 proxy server。
+
+若下游部署工具需要 pip 的 `requirements.txt`，可針對該服務從鎖檔匯出。例如下列指令將 Company AI 服務的第三方依賴寫到標準輸出，本專案本身由部署流程另行安裝。
+
+```bash
+uv export --locked --no-dev --extra company-ai-access --no-emit-project --format requirements-txt --python 3.12
+```
 
 每個 runtime 使用自己的虛擬環境；共用同一份鎖不代表要把模型代理、WebUI 與管理 API
 全部安裝在同一個程序或使用相同資料庫。實際 Python 版本範圍以對應安裝組合為準。
@@ -103,7 +108,7 @@ ai-gateway compose --project another-model local-model up -d
 不自動讀取 `.env`，也不將其他服務的金鑰投影到容器。`images build` 不讀私人服務設定。
 單一 target 可用 `docker build --target eip-office -t ai-gateway/eip-office:1 .`。
 開發資料庫仍由 dev setup 管理，使用固定的 `ai-gateway-dev` project 及既有獨立 volume；
-完整 profile／target 對照見 [部署說明](examples/deployment/README.md)。
+完整 profile／target 對照見 [部署說明](examples/deployment/README-zh-tw.md)。
 
 既有環境可明確執行 `ai-gateway migrate` 一次轉存舊設定。它拒絕覆寫目標，
 保留原檔作為未部署的相容備份；不會部署或重啟服務。此後只維護中央 TOML，
@@ -124,7 +129,7 @@ ai-gateway compose --project another-model local-model up -d
 本機 vLLM 的部署環境屬 `[local_inference]`，只含映像、模型目錄、YAML 路徑、GPU 與埠。
 模型選項使用根目錄私人 `vllm.local.yaml`，由公開的 vLLM YAML 範本建立，直接交給後端讀取；
 不在應用層重建一套模型參數映射。LiteLLM gateway 的模型連線仍留在 `[litellm]`。
-詳見 [本機推論](examples/litellm/README.md#本機推論)。
+詳見 [本機推論](examples/litellm/README-zh-tw.md#本機推論)。
 
 ## 離線驗證
 
@@ -138,10 +143,10 @@ uv run --frozen --all-extras python -m examples.deployment.tools.validate
 可加 `--output /tmp/ai-gateway-validation-UNIQUE` 指定尚未存在的報告目錄。
 
 驗證器建立私人暫存 PostgreSQL／Redis，覆寫測試 DSN，結束後停止並清除測試資料。
-它涵蓋靜態檢查、設定產物、鎖、兩組 unittest、pytest／原生 CLI、乾淨 sdist／wheel、
+它會檢查來源 README 是否中英文成對並附語言切換連結，也涵蓋靜態檢查、設定產物、鎖檔、兩組 unittest、pytest／原生 CLI、乾淨 sdist／wheel、
 repo 外匯入及服務發布包。report.json 分別列出通過、失敗與略過項目。
 歷史封存的位元組核對需明確加 --with-archive 或 --archive-dir；參數見
-[部署驗證](examples/deployment/README.md)。
+[部署驗證](examples/deployment/README-zh-tw.md)。
 
 針對修改可先執行相應測試模組；需資料庫的案例應使用隔離測試資源。
 真實模型、EIP、NAS、郵件或供應商評測是另外的明確操作，不作為一般回歸的一部分。
@@ -153,6 +158,7 @@ repo 外匯入及服務發布包。report.json 分別列出通過、失敗與略
 - 生成的發布包與驗收輸出放在已忽略的 `artifacts/`、`test_outputs/`，不寫回來源目錄。
 - 保留取消、交易、owner 範圍、部分成功及結果不明不重送的契約。
 - 私密環境、金鑰、輸入文件、資料庫、產物與本機封存不加入版本控制；提供可公開的範本。
+- 每個 README 目錄使用英式英文的 `README.md` 和台灣繁體中文的 `README-zh-tw.md`，在標題下方放置語言切換連結。修改指令、範例或操作條件時同步更新兩份文件。
 - 不在產品 README 重複安裝依賴；在產品文件說明設定、入口與業務限制。
 - 認證修改依 [AGENTS.md](AGENTS.md) 檢查相鄰後端及 Flutter，沿用各登入模式的身份權威。
 - 本 repo 測試、其他 repo 原有變更及私人資料分開處理；不以整理名義覆蓋它們。
@@ -168,5 +174,5 @@ uv run --frozen --all-extras python -m build
 
 正式 wheel 保留執行套件與資源，測試及主機專屬部署工具留在 checkout。
 完整驗證從新 sdist 建立 wheel 並在 repo 外檢查匯入，避免本機舊 build 內容混入。
-BFF 與公司 AI 的來源包由各自產生器建立並核對雜湊，見 [部署工具](examples/deployment/README.md)。
+BFF 與公司 AI 的來源包由各自產生器建立並核對雜湊，見 [部署工具](examples/deployment/README-zh-tw.md)。
 版本更新另依產品程序排空工作、備份、安裝與驗證；跑測試或建包不會自動部署。

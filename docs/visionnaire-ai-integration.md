@@ -112,6 +112,12 @@ that vhost to Open WebUI while keeping port 8080 loopback-only. If desired,
 `examples/deployment/nginx/openwebui.conf` may be included in the main site only to redirect
 the retired `/openwebui/` path to the AI subdomain. Port 8443 is disabled.
 
+Keep the exact `/api/visionnaire/chat` path and its descendants blocked on every
+public proxy to Open WebUI, including deployments with a custom catch-all.
+The supplied HTTPS vhost returns 404 for both. The Visionnaire BFF reaches the
+adapter on the WebUI loopback listener and exposes the browser API at
+`/bff/chat/v1`.
+
 Visionnaire remains the source of truth for business roles, groups, sites and
 features. Keycloak carries the login identity and the claims provisioned for
 the `open-webui` client. Its `visionnaire-groups` mapper emits full Keycloak

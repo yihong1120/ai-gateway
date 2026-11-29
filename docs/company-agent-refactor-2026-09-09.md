@@ -51,4 +51,4 @@
 - 舊程式快照與 wheel 暫存於 `/tmp/company-agent-refactor-0UkbFp/`，不是長期備份。
 - 未處理無關的既有修改，包括 `examples/litellm/config.yaml` 原有行尾空白。
 
-維護位置與相容性原則見 [公司助理 README](../company_agent/README.md)。
+維護位置與相容性原則見 [公司助理 README](../company_agent/README-zh-tw.md)。

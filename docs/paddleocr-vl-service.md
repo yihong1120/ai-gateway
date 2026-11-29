@@ -10,8 +10,8 @@
 Docker 設定統一在根目錄 [docker-compose.yml](../docker-compose.yml)，生成參數使用
 [vLLM 原生範本](../examples/official_document_workflow/deployment/ocr/vllm.example.yaml)。
 PaddleX 的獨立設定在 [PaddleOCR-VL-1.6-vllm.yaml](../examples/official_document_workflow/deployment/ocr/PaddleOCR-VL-1.6-vllm.yaml)。
-API 使用 `/home/changdar/.conda/envs/paddleocr_vl_env`，已安裝 `paddlex[genai-client]==3.7.2`；
-啟動程式為 [run_vl16_api.sh](../examples/official_document_workflow/deployment/ocr/run_vl16_api.sh)。
+API 使用 `uv` 管理的 Python 3.11 環境，安裝 PaddleX 3.7.2 及 PaddlePaddle GPU 3.3.0（CUDA 12.6）。
+透過 `PADDLEOCR_VL16_ENV` 將環境路徑傳給 [run_vl16_api.sh](../examples/official_document_workflow/deployment/ocr/run_vl16_api.sh)。
 user service 範本集中在 [paddleocr-vl16-api.service.example](../examples/deployment/systemd/paddleocr-vl16-api.service.example)，
 安裝時移除 `.example`，保留後端 readiness 檢查及啟動期限。
 vLLM 與同機文字模型及 PaddleX 共用 GPU，原生範本保留單一推論序列、512 MiB KV cache
@@ -48,7 +48,7 @@ ai-gateway compose ocr up -d
 切換既有部署前須核對原 project、容器及 unit，避免同時啟動佔用相同 GPU／埠的兩個後端。
 來源整理未變更或重啟主機已安裝的服務。
 
-正式切換前，測試埠的合成公文 12/12 個欄位、表格 3/3 個欄位及既有 PDF 7/7 個欄位命中；切換後 `8113` 的三張圖片和一份原 PDF 均實際成功處理。重跑精度與顯存量測使用[診斷工具](../examples/deployment/diagnostics/README.md)，以目前模型、來源與硬體分批保存結果。
+正式切換前，測試埠的合成公文 12/12 個欄位、表格 3/3 個欄位及既有 PDF 7/7 個欄位命中；切換後 `8113` 的三張圖片和一份原 PDF 均實際成功處理。重跑精度與顯存量測使用[診斷工具](../examples/deployment/diagnostics/README-zh-tw.md)，以目前模型、來源與硬體分批保存結果。
 
 日常檢查：
 

@@ -51,7 +51,7 @@ FROM python:3.11-slim AS management-api
 COPY --from=uv /uv /usr/local/bin/uv
 RUN useradd --create-home --uid 1000 appuser
 WORKDIR /app
-COPY pyproject.toml uv.lock README.md CONTRIBUTING.md LICENSE /app/
+COPY pyproject.toml uv.lock README.md README-zh-tw.md CONTRIBUTING.md LICENSE /app/
 COPY --chown=appuser:appuser examples/__init__.py /app/examples/
 COPY --chown=appuser:appuser examples/identity /app/examples/identity
 COPY --chown=appuser:appuser examples/bff /app/examples/bff

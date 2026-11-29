@@ -8,7 +8,7 @@ W03／Argon／第二輪的工程B2被寫成文字「12」，使用者要求數�
 
 W03／Flash／第二輪則在已有歷史取代鏈後，協調者又提出不合法取代，Store正確拒絕，但ValueError直接中止工作。W04／Argon／第二輪數字正確，文件標籤卻加入stat_sum／stat_count等內部key，且包含字面反斜線n，未通過既定格式驗收。
 
-這些問題作為明確型別、交付規格與版本鏈恢復的回歸案例；重跑方法見[評測說明](../company_agent/evals/README.md)。
+這些問題作為明確型別、交付規格與版本鏈恢復的回歸案例；重跑方法見[評測說明](../company_agent/evals/README-zh-tw.md)。
 
 ## 修改值與型別
 

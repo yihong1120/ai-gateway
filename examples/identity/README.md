@@ -1,34 +1,33 @@
 # Identity core
 
-Installation, testing and packaging follow the root [contributor guide](../../CONTRIBUTING.md).
+[English](README.md) | [繁體中文（台灣）](README-zh-tw.md)
 
-[繁體中文](README-zh-tw.md)
+This package owns accounts, authentication, authorisation, tokens and sessions. The management application `examples.db_management.app:create_app` mounts its routers. The browser adapter lives in `examples.bff`. The old `examples.auth` and management-owned authentication namespaces have been removed. Existing HTTP paths, schemas, cookies, claims, environment variables and database tables retain their names. See the [contributor guide](../../CONTRIBUTING.md) for installation, testing and packaging.
 
-The canonical account, authorization and token/session implementation lives here.
-The management application mounts `routers/`; BFF remains the browser adapter.
-Old `examples.auth` and management-owned authentication module paths are removed.
-HTTP paths, schemas, cookie/claim contracts and database tables stay unchanged.
+| Location | Responsibility |
+| --- | --- |
+| `accounts/` | Account management and linking, passwords, recovery, email verification and consent |
+| `sessions/` | Sign-in, JWT issuance and verification, atomic refresh and revocation, browser session storage and cleanup |
+| `providers/` | OIDC/Keycloak verification, social identities and native sign-in transactions |
+| `authorization/` | Groups, feature permissions and default site entitlements |
+| `routers/`, `schemas/` | Public HTTP routes and data contracts |
+| `settings/`, `config.py` | A typed configuration snapshot for each application |
+| `runtime.py`, `lifespan.py` | Application-owned authentication dependencies and their lifecycles |
+| `models/`, `database.py` | The single SQLAlchemy metadata registry, shared business models and database connections |
+| `redis_pool.py`, `redis_counters.py`, `cache.py` | Shared Redis connections, atomic rate limiting and the account cache |
+| `adapters/` | Host integrations, including on-demand resolution of the current WebUI user by `webui.verified_user` |
 
-- `accounts/`: account management, passwords, recovery, verification and consent.
-- `sessions/`: login, JWT issuance, atomic refresh/revocation and session storage.
-- `providers/`: OIDC/Keycloak and social identity verification/exchange.
-- `authorization/`: groups, features and site entitlements.
-- `adapters/`: explicit host boundaries; `webui.verified_user` lazily calls the host resolver.
-- `runtime.py`, `lifespan.py`: application-owned configuration and identity resources.
-- `models/`: the existing single SQLAlchemy metadata; no duplicate registry or migration.
+The application lifespan manages SQLAlchemy and Redis. Using the existing model registry avoids a second Base or a migration for the package move. The management host owns playback and site media cleanup. BFF and management code stay outside the identity core.
 
-`providers/subjects.py` exposes the pure `linked_subject` operation for trusted
-provider links. It preserves the linked subject and does not verify JWTs or
-establish an authentication authority. OIDC/Keycloak verification remains in
-this package; the WebUI resolver lives in `adapters/webui.py`, while the host
-keeps its Filter/Valves and request-body identity checks. Usage services receive the verified subject rather than a
-WebUI request. This boundary does not change login, session or HTTP contracts.
+`providers/subjects.py` exposes the pure `linked_subject` operation for an already trusted provider link. It preserves the linked subject. JWT and OIDC/Keycloak verification belong to the providers. Core modules run without importing host code. The WebUI adapter in `adapters/webui.py` loads the host only when it resolves the user. The host retains its Filter/Valves and request-body identity checks. Usage services receive the verified subject. This separation preserves the sign-in, session and HTTP contracts.
 
-Core identity modules do not import adapters or host code. Only `adapters/` may
-depend on a host, and importing the WebUI adapter does not load Open WebUI.
-Management and BFF implementations remain forbidden throughout this package.
-Playback and media cleanup belong to the management host. Device credentials remain in company AI access.
-The Keycloak-only sibling backend retains its own identity authority; synchronize
-applicable behavior and public contracts rather than copying the local issuer.
+## Token boundaries
 
-See [cross-repository authentication contracts](../../docs/authentication-cross-repo.md).
+- Local password sign-in uses single-use PostgreSQL tokens for recovery and email verification. Redis manages sessions and detects reuse of rotated refresh tokens.
+- In OIDC mode, the configured Keycloak/OIDC provider is the identity authority. This package verifies and links identities.
+- BFF sessions use the shared store. The browser adapter handles cookies, CSRF, redirects and proxy refresh.
+- `examples.company_ai_access` manages company AI device credentials independently of the user's refresh-token family.
+
+## Maintenance and testing
+
+For changes to sign-in, recovery, refresh or identity contracts, check the neighbouring backend and Flutter client. The Keycloak-only backend retains its own identity authority. Follow the [cross-repository authentication contract](../../docs/authentication-cross-repo.md), the contributor guide's [offline validation procedure](../../CONTRIBUTING.md#離線驗證) and the [service index](../README.md) for environment settings and start-up.

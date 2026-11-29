@@ -1,31 +1,25 @@
-# 聊天處理狀態
+# Chat processing history
 
-預設只顯示最新狀態，右側箭頭可向下展開過往處理步驟。展開時會整理相鄰重複項目，最新狀態保留在上方；
-待處理訊息正文的重複狀態會合併顯示，「查看工作或取消」連結保留。
-完成後只顯示一份正式結果；上方改為「處理過程」按鈕，預設收合，點擊才顯示過程。
-「部分完成」等狀態不再另外重複顯示，結果說明與正文下載連結保持可見。
-正文整行隱藏「工作狀態：部分完成」等狀態標題，直接顯示結果說明與下載；最終狀態仍可點擊「處理過程」查看。重新開啟既有聊天也會套用。
-完成後隱藏最下方自動附加的「查看工作、下載與確認操作」與「下載檔案 1、2…」連結組，保留結果正文中有檔名的下載連結。
+[English](README.md) | [繁體中文（台灣）](README-zh-tw.md)
 
-處理中會保留使用者的展開／收合選擇；完成時自動收合一次，之後仍可手動展開。重新載入聊天預設收合。
-長狀態在收合時顯示單行，展開後可換行閱讀。保留原生按鈕、鍵盤與 `aria-expanded` 行為。
+The chat initially shows the latest status. Use the arrow on the right to expand earlier steps below it. Adjacent duplicates are grouped, including repeated status text in the pending message, and the “查看工作或取消” (view or cancel job) link remains available.
 
-程式沿用 Open WebUI 0.12.4 的原生 StatusHistory 元件，透過原有的 `/static/loader.js`、`/static/custom.css` 自訂入口載入。
-原有自訂 JS／CSS 會保留在回應前段；不修改套件的壓縮前端 bundle，也不刪除資料庫中的狀態紀錄。
+On completion, the chat displays a single result with its explanation and named download links. The “處理過程” (processing history) button above it starts collapsed. Status-only lines such as “工作狀態：部分完成” are hidden, including when an existing chat is reopened. The appended “查看工作、下載與確認操作” and “下載檔案 1、2…” links disappear once the result provides its own named downloads.
 
-| 收合 | 展開 |
+While processing, the UI remembers whether the user expanded the history. It collapses once on completion and can then be expanded manually. Reloading the chat starts with the history collapsed. Long status lines occupy one line when collapsed and wrap when expanded. The native button retains its keyboard and `aria-expanded` behaviour.
+
+The integration uses the Open WebUI 0.12.4 StatusHistory component and its existing `/static/loader.js` and `/static/custom.css` entry points. Existing custom JavaScript and CSS appear first in the response. The packaged frontend bundle and database history are preserved.
+
+| Collapsed | Expanded |
 | --- | --- |
-| ![只顯示最新處理狀態](collapsed.png) | ![向下展開過往狀態](expanded.png) |
+| ![Latest processing status](collapsed.png) | ![Earlier steps below the latest status](expanded.png) |
 
-| 完成後的單一結果 | 點擊查看完成過程 |
+| Completed result | History after completion |
 | --- | --- |
-| ![完成後只保留一份結果](completed-collapsed.png) | ![完成後點擊才展開處理過程](completed-expanded.png) |
+| ![A single completed result](completed-collapsed.png) | ![Completed processing history after expansion](completed-expanded.png) |
 
-畫面是 A dev 的獨立驗證聊天，未執行模型或文件工作；測試聊天已移除。
+These screenshots came from an isolated chat on development host A. The test ran without model or document jobs, and the chat was removed afterwards.
 
-已通過 9 項相關測試，另以真正的 WebUI 聊天頁與原生 socket 事件驗證 10 個情境：
-預設收合、點擊展開、相鄰重複整理、即時更新保留展開、鍵盤收合、完成回答顯示與重新載入。
-瀏覽器無 JavaScript 錯誤；升級提示只在測試瀏覽器的回應中標示已讀，不改使用者設定。
+Nine related tests passed. Ten scenarios were also exercised on the actual WebUI chat page using native socket events, covering the initial collapsed state, mouse expansion, grouping adjacent duplicates, preserving expansion during live updates, collapsing with the keyboard, displaying completed answers and reloading. The browser reported no JavaScript errors. Only the response sent to the test browser marked the upgrade notice as read, preserving user settings.
 
-原生瀏覽器驗證：`tests/status_history_browser.py`（僅允許 A 的獨立 dev 設定）。
-驗證紀錄：[dev](../status-history-ui-dev-validation-2026-10-27.json)、[首次部署](../status-history-ui-production-validation-2026-10-27.json)、[完成狀態更新](../status-history-ui-completion-production-validation-2026-10-27.json)。
+Run `tests/status_history_browser.py` for native browser validation using A's isolated development settings. See the [development results](../status-history-ui-dev-validation-2026-10-27.json), [initial deployment](../status-history-ui-production-validation-2026-10-27.json) and [completion update](../status-history-ui-completion-production-validation-2026-10-27.json).

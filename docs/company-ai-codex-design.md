@@ -2,7 +2,7 @@
 
 > 2026-11-15：MCP已改為獨立 ASGI程序，採官方 `MCPServer`，由固定私有介面使用既有資源後端；預設停用，尚未部署。
 > 目前程式入口與啟用步驟見「NAS／EIP MCP 實作與啟用」；其後原始設計保留供追溯，
-> 尚未完成的進階能力以實作節的限制為準。五模型仍維持候選準備狀態，正式模型權限未變更。
+> 「五模型」記載當時的候選方案。2026-11-26 的公司模型清單、選單版本及刷新方式見下方「使用方式」。
 
 2026-10-24，來源版本 1.1.8（預設兩種工具，自動安裝缺少的工具，已安裝者略過下載與安裝）。CLI 維持 0.164.0。測試見 `company-ai-default-install-validation-2026-10-24.json`；先前安裝／核准／啟動修正的歷史證據保留於各部署紀錄。
 
@@ -37,28 +37,28 @@ PS1 在開啟核准頁前檢查此欄位：缺少代表後端版本落差，fals
 安裝器將此 Windows 帳號的 User `CODEX_HOME` 指向公司 home；個人設定檔保留原樣。
 新開啟且繼承此環境的 Codex CLI、IDE extension 與 app-server 都會使用公司 home。
 舊的 `company-codex` 保留相容性，日常使用 `codex` 即可。
-Codex 的 `/model` 選單與 Claude 使用同一份三模型清單，預設都是 Gemini 3.8 Flash：
+2026-11-26 的公司 CLI 政策提供 6 個 Gemini 模型和 2 個 Claude 模型。預設為 `gemini-3.8-flash`，模型 ID 區分大小寫。
 
-| 模型 ID | 顯示名稱 | Codex 推理預設 |
-| --- | --- | --- |
-| `gemini-3.8-flash` | Gemini 3.8 Flash | `low` |
-| `gemini-3.5-flash-lite` | Gemini 3.5 Flash Lite | `none` |
-| `gemini-4-argon` | Gemini 4 Argon | `medium` |
+| 系列 | 模型 ID |
+| --- | --- |
+| Gemini Flash | `gemini-3.8-flash`、`gemini-3.5-flash-lite` |
+| Gemini 4 | `gemini-4-argon`、`gemini-4-neon`、`gemini-4-hydrogen`、`gemini-4-carbon` |
+| Claude | `claude-sonnet-5`、`claude-opus-5` |
 
-Flash 與 Argon 提供 `low`、`medium`、`high` 選項。也可指定單次啟動的模型：
-
-```powershell
-codex -m gemini-3.8-flash
-codex -m gemini-3.5-flash-lite
-codex -m gemini-4-argon
-```
-
-選擇 `Codex` 不需要先安裝 Claude，也不會改寫 `.claude/settings.json`。
+Claude Code 2.1.242 起可在 `/model` 顯示自訂選單。也可用完整 ID 指定這次啟動的模型。[Claude Code 模型選單設定](https://code.claude.com/docs/en/settings-reference#modelpicker)
 
 ```powershell
-.\Setup-CompanyAI.ps1 -Portal https://changdar-server.mooo.com -Tools Codex -RefreshModelsOnly
-.\Setup-CompanyAI.ps1 -Portal https://changdar-server.mooo.com -Tools Both -RepairPathOnly
+claude --model gemini-4-neon
+codex -m claude-sonnet-5
 ```
+
+既有裝置連上公司 LAN 或 VPN 後，在一般員工 PowerShell 執行公司入口下載的已簽署設定工具，再重開 CLI。此指令以已安裝的兩個工具為例；只安裝其中一個時，使用 `-Tools Claude` 或 `-Tools Codex`。
+
+```powershell
+.\Setup-CompanyAI.ps1 -Portal https://changdar-server.mooo.com -Tools Both -RefreshModelsOnly
+```
+
+Claude 的設定工具讀取裝置金鑰可用的完整清單。公司 1.2.4 已簽署設定工具在 Codex 更新時送出 catalog 版本 2，並下載對應的已簽署 launcher。1.2.3 的 Codex 選單保留 Flash、Flash Lite 及 Argon。要取得完整選單，請從公司入口重新下載設定工具，再執行上述刷新指令。Windows EXE 的一般設定會進入裝置核准流程，既有裝置要保留綁定時使用上述 PowerShell 指令。
 
 已設定過公司 Codex 的電腦，可用新版 PS1 執行下列指令切換為直接呼叫 `codex`，不重新綁定、不更換金鑰：
 
@@ -79,7 +79,7 @@ flowchart LR
     H[DPAPI credential helper] --> C
     H --> X
     G -->|固定裝置金鑰與員工 sub| L[Loopback LiteLLM]
-    L --> M[共用三種 Gemini 模型路由]
+    L --> M[公司 CLI 模型路由]
     L --> B[既有員工共用預算與帳務]
 ```
 
@@ -94,7 +94,7 @@ flowchart LR
 | `GET /company-ai/v1/codex/config` | 同一驗證，交付已核准版本、模型、完整 catalog 與公司 API base；不含金鑰 |
 | `GET /company-ai/downloads/Start-CompanyCodex.ps1` | 與既有下載相同網路政策；固定檔名白名單 |
 
-`/v1/models` 與 Codex config 使用相同模型、順序與預設；Codex catalog 保留三種模型各自的推理設定。
+`/v1/models` 交付 Claude 清單。新設定工具在 `/v1/codex/config` 帶上 `X-Company-AI-Catalog-Version: 2`，取得同序模型與各自的推理設定。舊設定工具使用相容清單。
 瀏覽器 `/policy` 增加 `codex_enabled`、`codex_models`、`codex_release`，供公司網站顯示工具選項。
 核准網頁已提供工具選擇；Codex 尚未啟用時選項停用。
 Flutter 契約為相容的新增欄位，無須讓瀏覽器接觸交付金鑰。
@@ -190,7 +190,7 @@ Codex 使用獨立公司 home，不修改 `%USERPROFILE%\.codex` 或原 `CODEX_H
 
 ```toml
 [company_ai_access]
-AI_ACCESS_MODELS = "gemini-3.8-flash,gemini-3.5-flash-lite,gemini-4-argon"
+AI_ACCESS_MODELS = "gemini-3.8-flash,gemini-3.5-flash-lite,gemini-4-argon,gemini-4-neon,gemini-4-hydrogen,gemini-4-carbon,claude-sonnet-5,claude-opus-5"
 AI_ACCESS_CODEX_RELEASE = "<該環境核准並驗證過的完整 CLI 版本>"
 AI_ACCESS_CODEX_CATALOG = "/absolute/protected/path/codex-models.json"
 ```
@@ -198,7 +198,7 @@ AI_ACCESS_CODEX_CATALOG = "/absolute/protected/path/codex-models.json"
 不必另設 `AI_ACCESS_CODEX_MODELS`。若沿用舊版此欄位，必須與 `AI_ACCESS_MODELS` 完全相同且同序；
 舊版只列 Flash Lite 的設定應移除，防止兩種工具的模型清單分歧。
 catalog 限 1 MiB，`models` 必須與共用清單完全一致且同序，每個 slug 唯一，包含實際 context limit 與指令，`upgrade=null`。
-來源附有 `examples/company_ai_access/codex-models.example.json`，三種模型已各自設定顯示名稱及推理 metadata。
+來源附有各模型的顯示名稱、context 預算與推理設定。[Codex 模型清單](../examples/company_ai_access/codex-models.example.json)
 模型 alias 不會自動變成 OpenAI 模型；仍由 LiteLLM 的實際 provider route 決定。
 產生候選 catalog，再以同版本 CLI 驗證；候選檔不是模型相容的保證：
 
@@ -530,7 +530,7 @@ Codex config新增可選 `mcp`公開 metadata，不含任何使用者憑證；�
 安裝／`-RefreshModelsOnly`會產生 Codex公司 home的固定 MCP設定，及合併 Claude
 `~/.claude.json` 的 `mcpServers.changdar_company`，保留其他 entries並納入失敗回復快照。
 使用者第一次用資源時走原生 MCP OAuth；模型設定與資源設定互相獨立。
-公司模型 catalog仍為現行三模型，本次不開放 Hydrogen／Carbon或更改費率。
+2026-11-15 此次 MCP 驗收使用當時的三模型清單。
 
 已使用 Linux原生 Codex 0.164.0及 Claude Code 2.1.231驗證實際 MCP工具往返、
 模型通道的工具結果回傳，以及隔離帳號資料；Codex另驗證原生 OAuth code／PKCE交換。
@@ -560,7 +560,7 @@ PowerShell與上述合成測試不代替實際 Keycloak／Windows驗收。
 ### 範圍與已核對狀態
 
 本次依使用者選擇完成設計與候選檔準備，不實作或公開資源服務，不改登入／session、
-正式裝置權限、下載包或服務設定。上文三模型說明仍代表目前正式公司 CLI 政策。
+正式裝置權限、下載包或服務設定。下表列出 2026-11-14 的公司 CLI 政策。
 
 部署機 `changdar02` 的唯讀查核結果：Company AI Access 運作中，核准 Codex 版本
 `0.164.0`；Claude 與 Codex 的政策／catalog 依序為 Flash、Flash Lite、Argon。
@@ -995,7 +995,7 @@ EIP地址或每個工具的 URL。連接器留在公司後端，VPN用戶端只�
 資源授權。啟動前或使用者觸發時進行有時限的版本檢查；政策更新以暫存檔驗證後原子
 切換，保存上一個相容版本。沒有新程式需求時不要求重新下載 EXE或重綁 NAS／EIP。
 
-現有 Codex launcher固定核對三模型清單，EXE亦內嵌簽署腳本，所以現況不能直接任意
+2026-11-14 的 Codex launcher 固定核對三模型清單，EXE 亦內嵌簽署腳本，所以當時不能直接任意
 刷新成五模型。必須先發布可驗證有版本政策的新 launcher／安裝器，再使用此更新流程；
 中央 server白名單、managed virtual key及兩 CLI catalog仍須一致。
 

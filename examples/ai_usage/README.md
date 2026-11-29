@@ -1,16 +1,16 @@
-# AI 用量 API
+# AI Usage API
 
-唯讀 FastAPI 服務，提供個人用量及可選的管理查詢。
-計量來自 LiteLLM spend logs；管理查詢另以唯讀帳號取得本地 tenant、group 與帳號對應，
-不直接讀取 LiteLLM、Open WebUI 或 Keycloak 資料表。
+[English](README.md) | [繁體中文（台灣）](README-zh-tw.md)
+
+This read-only FastAPI service provides personal usage and optional administrative queries. Usage comes from LiteLLM spend logs. Administrative queries use a read-only account to obtain tenant, group and account mappings from the local directory. The service does not read LiteLLM, Open WebUI or Keycloak tables directly.
 
 ```text
 Browser → Nginx /hazard/api/ai_usage/ → BFF → AI Usage :8012 → LiteLLM :4000
 ```
 
-## 啟動與串接
+## Starting and connecting the service
 
-先依 [開發指南](../../CONTRIBUTING.md) 安裝對應環境，再準備本服務設定。
+Install the service environment as described in the [contributor guide](../../CONTRIBUTING.md), then prepare the service configuration.
 
 ```bash
 cp -n config.example.toml config.local.toml
@@ -18,32 +18,20 @@ chmod 600 config.local.toml
 uv run --frozen --no-dev --extra ai-usage ai-gateway exec ai_usage -- python -m uvicorn examples.ai_usage.app:app --host 127.0.0.1 --port 8012
 ```
 
-應用載入中央設定的 `[ai_usage]`，不再自動載入散落的 env。
-公開範本見 [config.example.toml](../../config.example.toml)；systemd 範本見
-[ai-gateway-ai-usage.service.example](../deployment/systemd/ai-gateway-ai-usage.service.example)。
+The application reads `[ai_usage]` from the central configuration. Separate environment files are no longer loaded automatically. [Public configuration template](../../config.example.toml) · [systemd unit template](../deployment/systemd/ai-gateway-ai-usage.service.example)
 
-- `LITELLM_USAGE_READER_KEY`：僅允許 `/spend/logs/v2` 的專用 key，不使用 master key。
-- `AI_USAGE_DAILY_BUDGET_USD`：與 LiteLLM 的實際使用者每日預算一致。
-- issuer／JWKS／audience：與 BFF 轉送的 access token 一致，不需要 IdP client secret。
-- `AI_USAGE_LOCAL_MODEL_NAMES`：設定本機模型分類；費用仍以原始 `spend` 為準。
+- `LITELLM_USAGE_READER_KEY` is a dedicated key restricted to `/spend/logs/v2`. Keep the master key out of this service.
+- Set `AI_USAGE_DAILY_BUDGET_USD` to the actual daily user budget in LiteLLM.
+- The issuer, JWKS and audience must match the access token forwarded by the BFF. An IdP client secret is unnecessary.
+- `AI_USAGE_LOCAL_MODEL_NAMES` classifies local models. Costs use the original `spend`.
 
-BFF 已有 `ai_usage` allowlist，目標由 `BFF_AI_USAGE_API_URL` 設定。
-Nginx 設定見 [hazard-ai-usage.conf](../deployment/nginx/hazard-ai-usage.conf)。
-既有網站需要同時支援原生 Bearer 與瀏覽器 BFF 時，路由檢查／套用工具統一在
-[deployment/mobile_route.py](deployment/mobile_route.py)，操作限制與搬移說明見
-[部署文件](deployment/README.md)。
-瀏覽器沿用 BFF cookie，呼叫 `/hazard/api/ai_usage/...`；不保存 Bearer token 或 reader key。
-API 驗證 BFF 轉送的 JWT，loopback API 不直接公開給瀏覽器。
+The BFF allowlists `ai_usage` and forwards it to `BFF_AI_USAGE_API_URL`. Browser clients call `/hazard/api/ai_usage/...` using the BFF cookie and store neither a Bearer token nor the reader key. The API validates the JWT forwarded by the BFF, and its loopback listener is private. Existing sites serving both native Bearer and browser BFF requests can use the route check and apply tool. [Nginx configuration](../deployment/nginx/hazard-ai-usage.conf) · [Route tool](deployment/mobile_route.py) · [Deployment instructions and constraints](deployment/README.md)
 
-## WebUI 本人用量
+## Personal usage in WebUI
 
-WebUI Pipe 與本服務共用 `UsageQuerySettings`、`LiteLLMUsageClient.daily_usage(subject)`，
-沿用完整讀取、owner 核對與聚合規則；Markdown 由 `presentation.render_daily_usage` 產生。
-核心只接收 subject，request 留在 WebUI adapter 邊界。
+The WebUI Pipe and this service share `UsageQuerySettings` and `LiteLLMUsageClient.daily_usage(subject)`, including complete reads, owner checks and aggregation rules. `presentation.render_daily_usage` renders the Markdown. The core takes only the subject. The WebUI adapter holds the request.
 
-`adapters/webui.py` 在 app factory 固定設定，lifespan 管理共用 httpx client。
-沒有程序全域 reader、每次請求的備援 client，或繞行公開用量 API 的 HTTP 呼叫。
-WebUI 在自己的區塊配置受限 reader：
+`adapters/webui.py` captures settings in the app factory. The app lifespan manages the shared httpx client. There is no process-global reader, per-request fallback client or HTTP call through the public usage API. Configure the restricted reader in WebUI's own section.
 
 ```toml
 [webui]
@@ -53,30 +41,21 @@ LITELLM_DAILY_BUDGET_USD = "4.00"
 # AI_USAGE_LOCAL_MODEL_NAMES = "local-model"
 ```
 
-上述名稱沿用既有 WebUI 環境，顯示預算應與 LiteLLM 的實際 budget 一致。
-WebUI 不載入 `[ai_usage]` 的整份 API／OIDC 設定；也不使用 master key。
-頁數或資料不完整時顯示待確認提示，不提供部分餘額。
-費用以 LiteLLM recorded spend 為權威，價格政策仍在 `examples/litellm/config.yaml`。
+These names follow the existing WebUI environment. The displayed budget should match the actual LiteLLM budget. WebUI uses neither a master key nor the full API and OIDC settings from `[ai_usage]`. It displays a pending-verification message if pages or records are incomplete, and withholds the balance. Costs use the spend recorded by LiteLLM. Pricing policy lives in `examples/litellm/config.yaml`.
 
-既有部署應在宿主 Python 環境透過 pip 安裝新版 repo 應用、更新 Function 原始碼並使用
-[WebUI canonical app factory](../openwebui/README.md#啟動)。Function ID／檔名不變；
-這些原始碼變更不會自動部署或重啟宿主。
+To upgrade, install the updated repository application in the host Python environment with `uv pip install --python /path/to/webui/bin/python /path/to/dist/ai_gateway-0.1.0-py3-none-any.whl`, update the Function source and use the canonical WebUI app factory. The Function ID and filename are unchanged. Updating source files alone does not deploy or restart the host. [WebUI startup](../openwebui/README.md#starting-webui)
 
-## 個人用量
+## Personal usage
 
 `GET /v1/me/usage/daily?record_limit=50`
 
-身分只取自已驗證 token 的不可變 `sub`，不能指定其他 user／email／end_user。
-查詢當地今日帳務，以 `end_user` 限制 LiteLLM 紀錄。回應包含 period、budget、
-總額、模型統計與近期明細；不含 prompt、completion、key、原始 metadata 或 OIDC sub。
-`record_limit` 只限制明細，預算與總額仍由完整當日資料計算。
+The verified token's immutable `sub` identifies the caller. Clients cannot select another user, email or `end_user`. The query selects today's spend in local time and restricts LiteLLM records by `end_user`. The response contains the period, budget, total spend, model statistics and recent records. It excludes prompts, completions, keys, raw metadata and the OIDC subject. `record_limit` limits the detail list. Budget and totals use the full day's data.
 
-## 管理用量
+## Administrative usage
 
 `GET /v1/admin/usage/{capabilities,groups,summary,users,records,unattributed-records}`
 
-設定 `AI_USAGE_ADMIN_DATABASE_URL` 指向現有帳號 PostgreSQL，以及相同的
-`AI_USAGE_OIDC_IDENTITY_PROVIDER`。不需新增資料表或 migration；使用專用唯讀帳號：
+Set `AI_USAGE_ADMIN_DATABASE_URL` to the existing PostgreSQL account database and `AI_USAGE_OIDC_IDENTITY_PROVIDER` to the matching provider. A dedicated read-only account can use the existing tables without a migration.
 
 ```sql
 GRANT SELECT (id, username, role, tenant_id, group_id, status) ON users TO usage_reader;
@@ -86,47 +65,27 @@ GRANT SELECT (id, name) ON group_info TO usage_reader;
 GRANT SELECT (id, status) ON tenants TO usage_reader;
 ```
 
-呼叫者與 tenant 必須 active，每次請求重讀角色與 group；只以已驗證的 provider／sub
-連結帳號，不以姓名或 email 猜測。super admin 沿用 `ChangDar`（大小寫不敏感）及
-管理員角色規則，可查自己 tenant；一般 admin 只可查自己 group。
-超出範圍的使用者回傳 404，一般 admin 指定其他 group 回傳 403。
-未設定管理資料庫時回傳 `503 ai_usage_admin_not_configured`，個人 API 仍可使用。
+If PostgreSQL only permits the read-only directory account to connect over a Unix socket, include its directory and port as query parameters in `AI_USAGE_ADMIN_DATABASE_URL`. For example, use `postgresql+asyncpg://usage_reader:PASSWORD@/visionnaire?host=/var/run/postgresql&port=5432`. After deployment, sign in as an administrator, check `/v1/admin/usage/capabilities` and open one user's usage details. The personal API has its own LiteLLM connection.
 
-- `start_date`／`end_date` 含首尾日，需成對提供，不接受未來日期。
-  省略時查今日；`AI_USAGE_MAX_RANGE_DAYS` 預設及最大為 366。
-- period 的 `reset_at` 是迄日翌日午夜；只有恰好查今日才回傳每日 budget。
-- 組別依目前成員歸屬，含停用但未刪除帳號；轉組後歷史費用也依目前組別顯示。
-- `source` 可篩選應用；`user_totals` 與 `service_totals` 分開呈現。
-  公文服務費用不算入個人 budget。
-- 專用公文 key 的 SHA-256 設定於 `AI_USAGE_OFFICIAL_DOCUMENT_KEY_HASH`，只有匹配
-  該指紋的紀錄可依既有 metadata 歸戶；不複製原始 key，輪替時同步維護指紋。
+The caller and tenant must be active. The API rereads the role and group on every request and links an account only by verified provider and subject. Name and email alone cannot establish a match. The super administrator follows the case-insensitive `ChangDar` username and administrator-role rules and can query their own tenant. An ordinary administrator can query only their own group. A user outside scope returns 404. An ordinary administrator requesting another group receives 403. If the administrative database is unconfigured, the response is `503 ai_usage_admin_not_configured` and the personal API remains available.
 
-只有專用 gateway tenant 的 super admin、且未指定 group／user 時可顯示完整帳務。
-`AI_USAGE_GATEWAY_TENANT_ID` 必須來自實際 deployment，不可任意指定共用 gateway。
-已知其他 tenant 的帳務會過濾，不能作為未歸戶資料洩漏。
-完整模式的 totals 等於 attributed_totals 加 unattributed_totals，前端依 coverage
-區分完整或已歸戶範圍。未歸戶明細不猜測姓名／組別；分類包括 document_service、
-identity_not_linked、system_operation、failed_request、missing_identity，失敗請求仍保留費用。
-一般 admin 或指定 group／user 的查詢不能存取未歸戶明細。
+- Supply `start_date` and `end_date` together. Both dates are inclusive. Future dates are rejected. Omitting the dates selects today. `AI_USAGE_MAX_RANGE_DAYS` defaults to 366 and has a maximum of 366.
+- The period's `reset_at` is midnight after the end date. The daily budget is returned only for a query covering precisely today.
+- Group membership is current and includes disabled accounts that have not been deleted. Historical costs move with a user to their current group.
+- Filter applications with `source`. `user_totals` and `service_totals` are reported separately. Official document service costs are excluded from personal budgets.
+- Set `AI_USAGE_OFFICIAL_DOCUMENT_KEY_HASH` to the SHA-256 fingerprint of the dedicated document key. Existing metadata can attribute a record only when the fingerprint matches. Keep the raw key out of this setting and update the fingerprint at rotation.
 
-## 彙總與完整性
+Only a super administrator of the dedicated gateway tenant can see full billing, with no group or user filter. Set `AI_USAGE_GATEWAY_TENANT_ID` from the actual deployment. Do not assign an arbitrary shared gateway. Billing known to belong to another tenant is filtered even from unattributed results. In full mode, totals equal `attributed_totals` plus `unattributed_totals`. The front end uses `coverage` to distinguish full and attributed scope. Unattributed records do not infer names or groups. Categories include `document_service`, `identity_not_linked`, `system_operation`, `failed_request` and `missing_identity`. Failed requests retain their costs. Ordinary administrators and queries limited to a group or user cannot read unattributed details.
 
-個人、管理、來源及模型共用單一累計模型，內部以 Decimal 累計金額，只在輸出時轉換。
-summary 不建立整批明細回應物件；明細端點只建立當頁資料。
-管理查詢先取得所選區間的 gateway 帳務，再依可見身分集合篩選；各端點獨立查詢，無快取。
-reader key 必須可讀取完整相關 logs；API 無法偵測 reader key 本身隱藏的資料。
+## Aggregation and completeness
 
-讀取超過單次容量時分割時間區間，所有分段與分頁共用 `AI_USAGE_MAX_LOG_PAGES`。
-LiteLLM 失敗或格式錯誤回傳 `503 ai_usage_upstream_unavailable`；無法完整取得資料時
-回傳 `503 ai_usage_data_incomplete`，不以截斷資料顯示完整總額或較高剩餘預算。
-管理 API 的成功及錯誤回應均帶 `Cache-Control: no-store`。
+Personal, administrative, source and model totals share one accumulator. Amounts are summed as Decimal and converted only on output. The summary avoids building detail-response objects for the whole batch. Detail endpoints build only the current page. Each administrative endpoint independently reads the gateway's billing for the selected period and filters it to visible identities, without a cache. The reader key needs access to all relevant logs. The API cannot detect entries hidden by the key itself.
 
-## 維護與驗證
+Ranges larger than a single read are split into intervals. All intervals and pages share `AI_USAGE_MAX_LOG_PAGES`. A LiteLLM failure or invalid format returns `503 ai_usage_upstream_unavailable`. Incomplete reads return `503 ai_usage_data_incomplete`, preventing truncated data from understating spend or overstating remaining budget. Administrative success and error responses both carry `Cache-Control: no-store`.
 
-歷史 metadata 重分類只接受可核對的證據，不更動金額、token 或 end_user；
-工具與回復方式見 [部署文件](deployment/README.md)。歷史部署收據保留在根目錄 `docs/`，
-不代表主機目前版本。客戶端契約見 [個人用量交接](../../docs/ai_usage_flutter_handoff.md)與
-[管理用量交接](../../docs/ai_usage_admin_flutter_handoff.md)。
+## Maintenance and verification
+
+Historical metadata reclassification requires verifiable evidence and preserves amounts, tokens and `end_user`. Historical deployment receipts in the root `docs/` directory record the versions used at the time. [Deployment and rollback](deployment/README.md) · [Personal usage client contract](../../docs/ai_usage_flutter_handoff.md) · [Administrative usage client contract](../../docs/ai_usage_admin_flutter_handoff.md)
 
 ```bash
 python -m unittest tests.test_usage_aggregation tests.test_usage_attribution tests.test_ai_usage_service tests.test_ai_usage_api tests.test_ai_usage_admin tests.test_ai_usage_reclassify

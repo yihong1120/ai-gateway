@@ -70,5 +70,5 @@
 刪除檔案可從快照恢復；此路徑為暫存備份，不是永久備份策略。
 不應為程式回退而刪除或重設正式 PostgreSQL 工作、checkpoint 或成果。
 
-現行維護位置見 [公司助理 README](../company_agent/README.md)。
+現行維護位置見 [公司助理 README](../company_agent/README-zh-tw.md)。
 上一輪保留相容層的說明是歷史紀錄，不再代表目前設計。

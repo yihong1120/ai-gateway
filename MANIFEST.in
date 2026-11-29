@@ -1,4 +1,4 @@
-include config.example.toml CONTRIBUTING.md
+include README-zh-tw.md config.example.toml CONTRIBUTING.md
 include Dockerfile .dockerignore uv.lock docker-compose.yml
 include examples/litellm/config.yaml
 include examples/litellm/profiles/dev.yaml

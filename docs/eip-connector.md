@@ -77,7 +77,7 @@ schema 範圍；它不提供跨使用者下載原檔或查詢雜湊的 API。
 不會共用個人行事曆或將他人的寫入成功狀態當成本人的成功。
 公司助理的來源內容判讀保留本人計費連線，命中共同結果時不新增模型呼叫與費用；
 個人指令規劃、對話及既有行程衝突核對仍獨立執行。完整識別、異常恢復與操作方式見
-[一次判讀與多人同步](../examples/official_document_workflow/README.md#一次判讀與多人同步)。
+[一次判讀與多人同步](../examples/official_document_workflow/README-zh-tw.md#一次判讀與多人同步)。
 
 相同內容同時到達時，由 PostgreSQL 的內容鎖協調一個產生者，其他請求等待後讀取
 已驗證結果。Word 在進入 spotting OCR 前先協調，因此命中時不再重做 spotting 或
@@ -463,7 +463,7 @@ Word 原始附件仍在 EIP，WebUI 保存供處理的轉換 PDF，輸出的 DOC
 
 ```sh
 docker build --target eip-office -t ai-gateway/eip-office:1 .
-TEST_EIP_OFFICE=1 /home/changdar/.conda/envs/webui_env/bin/python -m unittest discover -s tests -p 'test_eip_office_input.py'
+TEST_EIP_OFFICE=1 $HOME/.local/share/workstation-uv/envs/webui/bin/python -m unittest discover -s tests -p 'test_eip_office_input.py'
 ```
 
 每份 Word 使用獨立容器及暫存目錄：無網路、唯讀根檔案系統、非 root、移除 capabilities、
@@ -732,9 +732,9 @@ EIP 現在只回應 HTTP，HTTPS 測試逾時。WebUI 本身 HTTPS **不代表**
 驗證：
 
 ```bash
-/home/changdar/.conda/envs/webui_env/bin/python -m unittest discover -s tests -p test_eip_connector.py -v
-/home/changdar/.conda/envs/webui_env/bin/python -m unittest discover -s tests -p test_eip_automation.py -v
-/home/changdar/.conda/envs/webui_env/bin/python -m unittest discover -s tests -p 'test_official_document*.py'
+$HOME/.local/share/workstation-uv/envs/webui/bin/python -m unittest discover -s tests -p test_eip_connector.py -v
+$HOME/.local/share/workstation-uv/envs/webui/bin/python -m unittest discover -s tests -p test_eip_automation.py -v
+$HOME/.local/share/workstation-uv/envs/webui/bin/python -m unittest discover -s tests -p 'test_official_document*.py'
 node --check examples/official_document_workflow/eip/dashboard.js
 node tests/test_eip_dashboard_auth.cjs
 node tests/test_eip_dashboard_results.cjs
