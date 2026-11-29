@@ -38,7 +38,7 @@ _workflow_services = ModuleReference('examples.official_document_workflow.servic
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 PIPE_PATH = REPOSITORY_ROOT / 'examples/openwebui/functions/official_document_processor_pipe.py'
-CALENDAR_TEMPLATE_PATH = REPOSITORY_ROOT / 'example_files/行事曆格式.csv'
+CALENDAR_TEMPLATE_PATH = REPOSITORY_ROOT / 'rust_codes/crates/document-workflow/tests/fixtures/calendar-input.csv'
 
 
 def _load_pipe_module() -> types.ModuleType:

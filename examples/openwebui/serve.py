@@ -6,6 +6,7 @@ from pathlib import Path
 
 import uvicorn
 
+from examples.openwebui.listeners import serve_on_both
 from examples.shared.config import load_service
 from examples.shared.runtime.modules import ModuleReference
 
@@ -48,7 +49,6 @@ def main():
     )
     private_port = os.getenv('COMPANY_AGENT_VISIONNAIRE_PORT')
     if private_port:
-        from examples.openwebui.listeners import serve_on_both
         factory = ModuleReference('examples.openwebui.app')
         serve_on_both(lambda: factory.attribute('create_app')(), int(private_port), options)
     else:

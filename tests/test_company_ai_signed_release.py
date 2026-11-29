@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
 import struct
+import sys
 import zipfile
 from pathlib import Path
 
@@ -78,9 +80,6 @@ def test_signatures_must_cover_exactly_the_scripts_in_that_reviewed_release(tmp_
 
 
 def test_exe_build_rejects_archive_manifest_omitting_antigravity(tmp_path, monkeypatch):
-    import json
-    import sys
-
     directory = Path(__file__).resolve().parents[1] / 'examples/company_ai_access/deployment/windows/changdar-ai'
     specification = importlib.util.spec_from_file_location('installer_build', directory / 'build.py')
     installer = importlib.util.module_from_spec(specification)

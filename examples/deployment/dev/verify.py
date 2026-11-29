@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import subprocess
@@ -16,7 +17,7 @@ from urllib.parse import urlparse
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from examples.shared.runtime.modules import ModuleReference
+ModuleReference = importlib.import_module('examples.shared.runtime.modules').ModuleReference
 
 _examples_deployment_dev_run = ModuleReference('examples.deployment.dev.run')
 _httpx = ModuleReference('httpx')
