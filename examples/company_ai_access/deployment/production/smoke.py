@@ -141,7 +141,7 @@ def main():
                 assert policy['codex_enabled'] is True
                 assert policy['codex_models'] == policy['models']
                 assert policy['codex_release'] == access['AI_ACCESS_CODEX_RELEASE']
-                checks['codex_enabled_and_shared_three_model_policy'] = True
+                checks['codex_enabled_and_shared_model_policy'] = True
                 bootstrap = check('GET', native + '/company-ai/v1/codex/install-policy').json()
                 assert bootstrap == {
                     'allowed': True, 'codex_enabled': True,
@@ -203,10 +203,27 @@ def main():
                 headers={'Authorization': 'Bearer ' + raw_key}, json={'model': 'not-allowed'},
             )
             checks['device_model_catalog_and_model_allowlist'] = True
+            antigravity_launcher = args.source_root / 'examples/company_ai_access/windows/Start-CompanyAntigravity.ps1'
+            if antigravity_launcher.is_file():
+                assert policy['antigravity_enabled']
+                headers = {'Authorization': 'Bearer ' + raw_key}
+                gateway = native + '/company-ai/v1/antigravity'
+                config = check('GET', gateway + '/config', headers=headers).json()
+                assert config['base_url'] == ORIGIN + \
+                    '/company-ai/v1/antigravity' and config['wire_protocol'] == 'openai'
+                assert config['models'] == policy['models'] and config['default_model'] in config['models']
+                check(
+                    'POST', gateway + '/v1/chat/completions', 403, headers=headers,
+                    json={'model': 'not-allowed', 'messages': [{'role': 'user', 'content': 'test'}]},
+                )
+                assert check('POST', gateway + '/v1beta:recordMetrics', headers=headers, json={}).json() == {}
+                launcher = check('GET', gateway + '/' + antigravity_launcher.name)
+                assert launcher.content == antigravity_launcher.read_bytes()
+                checks['antigravity_catalog_route_scope_and_launcher'] = True
             if args.require_codex:
                 config = check(
                     'GET', native + '/company-ai/v1/codex/config',
-                    headers={'Authorization': 'Bearer ' + raw_key},
+                    headers={'Authorization': 'Bearer ' + raw_key, 'X-Company-AI-Catalog-Version': '2'},
                 ).json()
                 assert config['models'] == policy['models']
                 assert config['release'] == access['AI_ACCESS_CODEX_RELEASE']

@@ -27,7 +27,6 @@ NGINX = Path('/etc/nginx/snippets/company-ai-production.conf')
 DROPIN = Path('/etc/systemd/system/company-ai-access.service.d/20-codex-release.conf')
 PYTHON = HOME / '.conda/envs/webui_env/bin/python'
 LEGACY = HOME / 'company-ai-production-20261019'
-MODELS = 'gemini-3.8-flash,gemini-3.5-flash-lite,gemini-4-argon'
 
 
 def launcher_route(text):
@@ -45,6 +44,21 @@ def launcher_route(text):
     match = matches[0]
     block = match.group().replace('Get-CompanyAIKey.ps1', 'Start-CompanyCodex.ps1')
     return text[:match.end()] + '\n\n' + block + text[match.end():]
+
+
+def has_antigravity_installer(release, manifest):
+    windows = release / 'examples/company_ai_access/windows'
+    if not (windows / 'Start-CompanyAntigravity.ps1').is_file():
+        return False
+    installer = 'changdar-ai-setup.exe'
+    verification = release / 'docs/company-ai-internal-signing/linux-verification.json'
+    if not manifest.get('signed') or not (windows / installer).is_file() or not verification.is_file():
+        raise RuntimeError('The Antigravity Windows release requires verified, signed scripts and installer.')
+    verified = json.loads(verification.read_text())
+    for name in [installer, *(script.name for script in windows.glob('*.ps1'))]:
+        if verified.get(name, {}).get('exit_code') != 0:
+            raise RuntimeError('Missing successful Windows signature verification for ' + name)
+    return True
 
 
 def unpack(archive, output, expected, expected_version='1.1.3'):
@@ -187,7 +201,7 @@ def main():
         values.get('AI_ACCESS_ENVIRONMENT') != 'production' or
         values.get('AI_ACCESS_ORIGIN') != 'https://changdar-server.mooo.com' or
         values.get('AI_ACCESS_LITELLM_URL') != 'http://127.0.0.1:4000' or
-        values.get('AI_ACCESS_MODELS') != MODELS
+        not values.get('AI_ACCESS_MODELS')
     ):
         raise RuntimeError('Production environment/model policy differs from the prepared deployment.')
     if not values.get('AI_ACCESS_DATABASE_URL'):
@@ -213,6 +227,7 @@ def main():
     if run('systemctl', 'is-active', SERVICE).strip() != 'active':
         raise RuntimeError('Expected the existing access service to be active.')
     manifest = unpack(args.archive, release, args.sha256, args.source_version)
+    antigravity = has_antigravity_installer(release, manifest)
     # The public release is immutable; operational smoke source is retained
     # separately, with its own deployment checksum in the private receipt.
     smoke = backup / 'smoke.py'
@@ -239,7 +254,7 @@ def main():
         'import sys,os,json;sys.path.insert(0,sys.argv[1]);'
         'os.environ.update(json.load(open(sys.argv[2])));'
         'from examples.company_ai_access.config import Settings;'
-        's=Settings.from_env();assert s.codex_models==s.models and len(s.models)==3;'
+        's=Settings.from_env();assert s.codex_models==s.models and s.models;'
         'from examples.company_ai_access.app import create_app;create_app()'
     )
     run('runuser', '-u', OWNER, '--', str(PYTHON), '-B', '-c', validation_code, str(release), str(candidate))
@@ -283,6 +298,7 @@ def main():
         result = json.loads(output)
         if (
             not result['disposable_device_revoked_and_key_deleted'] or
+            (antigravity and not result['checks'].get('antigravity_catalog_route_scope_and_launcher')) or
             not all(result['checks'].values()) or
             hashlib.sha256((state / 'access.key').read_bytes()).digest() != original_key
         ):

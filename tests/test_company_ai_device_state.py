@@ -44,3 +44,32 @@ class DeviceStateTests(unittest.TestCase):
         body = envelope(value)
         self.assertEqual(set(body), {'model', 'messages', 'stream'})
         self.assertIn('api_key', value)
+
+    def test_azure_cli_effort_filter_preserves_output_format_and_native_claude_thinking(self):
+        request = {
+            'model': 'Kimi-K2.5', 'thinking': {'type': 'adaptive'},
+            'output_config': {'effort': 'high', 'format': {'type': 'json_schema'}},
+        }
+        filtered = envelope(request)
+        self.assertNotIn('thinking', filtered)
+        self.assertEqual(filtered['output_config'], {'format': {'type': 'json_schema'}})
+        self.assertEqual(request['output_config']['effort'], 'high')
+        self.assertNotIn('output_config', envelope({**request, 'output_config': {'effort': 'high'}}))
+        claude = {**request, 'model': 'claude-opus-5'}
+        self.assertEqual(envelope(claude), claude)
+
+    def test_flash_lite_omits_explicit_cache_hints_without_modifying_tool_arguments(self):
+        mark = {'cache_control': {'type': 'ephemeral'}}
+        args = {'cache_control': 'application data'}
+        tool = {'name': 'lookup', 'input_schema': {'type': 'object', 'properties': args}, **mark}
+        call = {'type': 'tool_use', 'input': args, **mark}
+        req = {
+            'model': 'gemini-3.5-flash-lite', 'system': [{'type': 'text', 'text': 'short', **mark}],
+            'tools': [tool], 'messages': [{'role': 'user', 'content': 'hello'}, {'role': 'assistant', 'content': [call]}],
+        }
+        body = envelope(req)
+        self.assertEqual(body['system'], [{'type': 'text', 'text': 'short'}])
+        self.assertEqual(body['tools'], [{'name': 'lookup', 'input_schema': tool['input_schema']}])
+        self.assertEqual(body['messages'][0]['content'], 'hello')
+        self.assertEqual(body['messages'][1]['content'], [{'type': 'tool_use', 'input': args}])
+        self.assertIn('cache_control', req['messages'][1]['content'][0])

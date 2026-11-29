@@ -48,6 +48,7 @@ EXTRA_FILES = (
     'tests/test_ai_access_postgres.py',
     'tests/test_ai_access_runtime.py',
     'tests/test_company_ai_access.py',
+    'tests/test_company_ai_antigravity.py',
     'tests/test_company_ai_device_state.py',
     'tests/test_company_ai_codex.py',
     'tests/test_company_ai_codex_cli.py',
@@ -56,6 +57,7 @@ EXTRA_FILES = (
     'tests/test_company_ai_setup.py',
     'tests/__init__.py',
     'tests/windows/Test-CompanyAI.ps1',
+    'tests/windows/Test-CompanyAntigravity.ps1',
     'tests/windows/Test-CompanyAIPath.ps1',
     'tests/windows/Test-CompanyAIModels.ps1',
     'tests/windows/Test-CompanyAIInstall.ps1',
@@ -78,6 +80,7 @@ def build(root: Path, output: Path, version: str, portal: str):
     files = sorted(
         set([path for path in package.rglob('*.py') if path.is_file() and 'deployment' not in path.relative_to(package).parts] +
             [package / name for name in ('README.md', 'codex-models.example.json')] +
+            list(root.glob('README-zh-tw.md')) + list(package.glob('README-zh-tw.md')) +
             list((package / 'windows').glob('*.ps1')) + list((package / 'ui').glob('*.html')) +
             list((package / 'ui').glob('*.js')) + [root / name for name in EXTRA_FILES]),
     )
@@ -106,7 +109,7 @@ def build(root: Path, output: Path, version: str, portal: str):
         b'The root project metadata and lock support this product profile.\n'
         b'Install from the extracted root: uv sync --frozen --no-dev --extra company-ai-access\n'
         b'Start with examples/company_ai_access/README.md and docs/company-ai-codex-design.md.\n'
-        b'Sign all three Windows scripts using the included signing workflow before distribution.\n'
+        b'Sign all Windows scripts using the included signing workflow before distribution.\n'
         b'No runtime configuration, enrollment credential, registry or provider secret is included.\n'
         b'Codex remains disabled until a qualified release/catalog/model policy is configured.\n'
     )

@@ -8,6 +8,7 @@ from anyio import CancelScope
 from fastapi.responses import StreamingResponse
 
 from examples.company_ai_access.errors import error
+from examples.company_ai_access.protocols.chat import attribution_headers
 
 
 class InferenceProxy:
@@ -25,6 +26,14 @@ class InferenceProxy:
         for name in ('anthropic-version', 'anthropic-beta'):
             if path.startswith('/v1/messages') and name in request.headers:
                 headers[name] = request.headers[name]
+        chat = path == '/v1/chat/completions'
+        if chat:
+            attribution = attribution_headers(request.headers)
+            headers.update(attribution)
+            if body['model'].startswith('gemini-') and attribution:
+                # LiteLLM consumes extra_headers when constructing the Vertex
+                # request. Only the two client product headers cross this boundary.
+                body['extra_headers'] = attribution
         try:
             upstream = await self.client.send(
                 self.client.build_request(
@@ -32,7 +41,7 @@ class InferenceProxy:
                     self.settings.litellm_url + path,
                     headers=headers,
                     json=body,
-                    timeout=httpx.Timeout(600, connect=10),
+                    timeout=httpx.Timeout(3600 if chat else 600, connect=10),
                 ),
                 stream=True,
             )

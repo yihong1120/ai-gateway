@@ -794,6 +794,35 @@ class WebUIBridge(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('authorization', headers)
         self.assertEqual(response.headers['cache-control'], 'no-store')
 
+    async def test_native_antigravity_bridge_preserves_client_attribution_and_device_identity(self):
+        headers = {
+            'authorization': 'Bearer sk-test', 'user-agent': 'antigravity/2.15',
+            'x-goog-api-client': 'agy', 'x-company-ai-subject': 'wrong',
+        }
+        base = '/company-ai/v1/antigravity'
+        chat = await self.client.post(base + '/v1/chat/completions', headers=headers, json={'messages': []})
+        self.assertEqual(chat.status_code, 200)
+        request = self.forwarded[-1]
+        self.assertEqual(request.headers['x-goog-api-client'], 'agy')
+        self.assertEqual(request.headers['user-agent'], 'antigravity/2.15')
+        self.assertEqual(request.headers['authorization'], 'Bearer sk-test')
+        self.assertNotIn('x-company-ai-subject', request.headers)
+        telemetry = await self.client.post(base + '/v1beta:recordMetrics', headers=headers)
+        self.assertEqual(telemetry.status_code, 200)
+        self.assertEqual(self.forwarded[-1].url.path, base + '/v1beta:recordMetrics')
+        self.assertEqual(self.forwarded[-1].headers['authorization'], 'Bearer sk-test')
+
+    async def test_native_antigravity_launcher_served_locally_before_bridge(self):
+        name = 'Start-CompanyAntigravity.ps1'
+        path = '/company-ai/v1/antigravity/' + name
+        supplied = await self.client.get(path)
+        expected = await self.client.get('/company-ai/downloads/' + name)
+        self.assertEqual(supplied.status_code, 200)
+        self.assertEqual(supplied.content, expected.content)
+        self.assertIn(name, supplied.headers['content-disposition'])
+        self.assertEqual((await self.client.get(path + '?filename=Get-CompanyAIKey.ps1')).status_code, 400)
+        self.assertFalse(self.forwarded)
+
     async def test_empty_body_revoke_is_supported(self):
         response = await self.client.post(
             '/api/company-ai/devices/device-id/revoke',

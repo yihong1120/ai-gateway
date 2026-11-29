@@ -3,11 +3,19 @@
 <title>changdar-ai 電腦設定與綁定</title>
 <main><h1>changdar-ai 電腦設定與綁定</h1>
 <p><a id="windows-installer" href="/company-ai/downloads/changdar-ai-setup.exe">下載 changdar-ai Windows 設定程式（EXE）</a></p>
-<p>下載後以一般員工身分雙擊開啟，確認公司憑證信任並按「開始設定」。預設 Claude Code＋Codex，已安裝的工具會略過下載。出現綁定驗證碼時，請親自核對並核准。</p>
+<p>下載後以一般員工身分雙擊開啟。預設選取 Claude Code 與 Codex，也可勾選 Google Antigravity 桌面版。確認公司憑證後按「開始設定」，出現綁定驗證碼時請親自核對並核准。</p>
 <details><summary>PowerShell 設定方式（供 IT／進階使用者）</summary>
 <p><a href="/company-ai/downloads/Setup-CompanyAI.ps1">下載 PS1</a></p>
 <p>請依公司核准的 PowerShell 執行政策，在一般員工視窗執行：<code id="install-command"></code></p></details>
-<p>開發工具：<select id="tool-choice" aria-label="選擇開發工具"><option value="Claude">Claude Code</option><option value="Codex" disabled>Codex CLI（讀取公司設定中）</option><option value="Both" selected disabled>Claude Code 與 Codex CLI（讀取公司設定中）</option></select></p>
+<p><label>開發工具 <select id="tool-choice">
+<option value="Claude">Claude Code</option>
+<option value="Codex" disabled>Codex CLI</option>
+<option value="Both" selected disabled>Claude Code 與 Codex CLI</option>
+<option value="Antigravity" disabled>Antigravity 桌面版</option>
+<option value="ClaudeAntigravity" disabled>Claude Code 與 Antigravity</option>
+<option value="CodexAntigravity" disabled>Codex CLI 與 Antigravity</option>
+<option value="All" disabled>Claude Code、Codex CLI 與 Antigravity</option>
+</select></label></p>
 <p id="status" role="status">正在讀取登入與綁定資訊。</p>
 <p>只核准你剛剛在自己電腦啟動的設定。請比對終端機與此處的驗證碼。</p>
 <dl><dt>電腦名稱</dt><dd id="device"></dd><dt>驗證碼</dt><dd id="code"></dd></dl>

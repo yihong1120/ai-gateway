@@ -10,15 +10,34 @@ import json
 from pathlib import Path
 
 
-COMPANY_MODELS = ('gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-argon')
-LABELS = dict(zip(COMPANY_MODELS, ('Gemini 3.8 Flash', 'Gemini 3.5 Flash Lite', 'Gemini 4 Argon')))
+LABELS = {
+    'gemini-3.8-flash': 'Gemini 3.8 Flash',
+    'gemini-3.5-flash-lite': 'Gemini 3.5 Flash Lite',
+    'gemini-4-argon': 'Gemini 4 Argon',
+    'gemini-4-neon': 'Gemini 4 Neon',
+    'gemini-4-hydrogen': 'Gemini 4 Hydrogen',
+    'gemini-4-carbon': 'Gemini 4 Carbon',
+    'claude-sonnet-5': 'Claude Sonnet 5',
+    'claude-opus-5': 'Claude Opus 5',
+}
+COMPANY_MODELS = tuple(LABELS)
+REASONING_DEFAULTS = {
+    'gemini-3.8-flash': 'low',
+    'gemini-4-argon': 'medium',
+    'gemini-4-carbon': 'medium',
+    'gemini-4-neon': 'high',
+    'gemini-4-hydrogen': 'high',
+}
 
 
 def reasoning(model):
-    if model not in {'gemini-3.8-flash', 'gemini-4-argon'}:
-        return {'default_reasoning_level': 'none', 'supported_reasoning_levels': []}
+    if model not in REASONING_DEFAULTS:
+        return {
+            'default_reasoning_level': 'none' if model == 'gemini-3.5-flash-lite' else None,
+            'supported_reasoning_levels': [],
+        }
     return {
-        'default_reasoning_level': 'medium' if model == 'gemini-4-argon' else 'low',
+        'default_reasoning_level': REASONING_DEFAULTS[model],
         'supported_reasoning_levels': [
             {'effort': effort, 'description': description} for effort, description in (
                 ('low', 'Faster responses'), ('medium', 'Balanced reasoning'), ('high', 'Deeper reasoning'),
@@ -56,7 +75,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         '--model', action='append',
-        help='Repeat for custom policies; defaults to the three company models',
+        help='Repeat for custom policies; defaults to the company model list',
     )
     parser.add_argument(
         '--context-window', type=int, required=True,

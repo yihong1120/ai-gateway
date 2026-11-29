@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import time
+from datetime import datetime
+from datetime import timezone
 from urllib.parse import quote
 
 import httpx
@@ -13,6 +15,10 @@ from examples.company_ai_access.storage.registry import digest
 
 def unavailable():
     return HTTPException(503, detail={'code': 'ai_access_dependency_unavailable'})
+
+
+def invalid_key():
+    return HTTPException(401, detail={'code': 'ai_access_invalid_key'})
 
 
 class LiteLLM:
@@ -31,9 +37,7 @@ class LiteLLM:
         except (httpx.HTTPError, ValueError) as exc:
             raise unavailable() from exc
 
-    async def ensure_key(self, device, raw):
-        # The caller persists a random key before this call. A retry after a
-        # process crash reconciles the same key instead of leaking orphan keys.
+    async def _owned_key_info(self, device, raw):
         try:
             response = await self.client.get(
                 self.settings.litellm_url + '/key/info',
@@ -45,15 +49,73 @@ class LiteLLM:
                 if (
                     info.get('key_alias') != self.alias(device) or metadata.get('company_ai_device') != device['id']
                     or metadata.get('company_ai_subject') != device['subject']
-                    or info.get('blocked') or set(info.get('models') or []) != set(self.settings.all_models)
-                    or set(info.get('allowed_routes') or []) != set(self.settings.inference_routes)
+                    or metadata.get('company_ai_environment') != self.settings.environment
                 ):
                     raise unavailable()
-                return
-            if response.status_code not in (400, 401, 404):
-                raise unavailable()
-        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+                # LiteLLM can return archived keys as HTTP 200 with all original
+                # grants. Older versions omit status and expose only blocked/expires.
+                status = info.get('status')
+                if info.get('blocked') is True or info.get('deleted_at') or status in ('expired', 'revoked', 'deleted', 'blocked'):
+                    raise invalid_key()
+                if status not in (None, 'active') or info.get('blocked') not in (None, False):
+                    raise unavailable()
+                if info.get('expires') is not None:
+                    expiry = datetime.fromisoformat(info['expires'])
+                    if expiry.tzinfo is None:
+                        expiry = expiry.replace(tzinfo=timezone.utc)
+                    if expiry <= datetime.now(timezone.utc):
+                        raise invalid_key()
+                if not all(
+                    isinstance(info.get(k), list) and all(isinstance(v, str) for v in info[k])
+                    for k in ('models', 'allowed_routes')
+                ):
+                    raise unavailable()
+                return info
+            if response.status_code == 404:
+                return None
+            if response.status_code in (400, 401):
+                # Earlier proxies used these codes for missing keys. A failed
+                # management login must never trigger provisioning or re-enrollment.
+                issue = response.json().get('error') or {}
+                if issue.get('type') == 'not_found_error' or issue.get('message') == 'Key not found in database':
+                    return None
+            raise unavailable()
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
             raise unavailable() from exc
+
+    async def _enable_chat(self, raw, info):
+        # A pre-upgrade device may have Claude only or Claude + Codex. Grant
+        # only Chat Completions. Never restore removed privileges or wildcard routes.
+        routes = info['allowed_routes']
+        known = set(routes) - {'/v1/chat/completions'}
+        claude = {'/v1/messages', '/v1/messages/count_tokens', '/v1/models'}
+        if known != claude and known != claude | {'/v1/responses'}:
+            raise unavailable()
+        if '/v1/chat/completions' not in routes:
+            await self.call('/key/update', {'key': raw, 'allowed_routes': [*routes, '/v1/chat/completions']})
+
+    async def antigravity_models(self, device, raw):
+        info = await self._owned_key_info(device, raw)
+        if info is None:
+            raise invalid_key()
+        models = [model for model in self.settings.models if model in info['models']]
+        if not models:
+            raise HTTPException(403, detail={'code': 'ai_access_model_not_allowed'})
+        await self._enable_chat(raw, info)
+        return models
+
+    async def ensure_key(self, device, raw):
+        # The caller persists a random key before this call. A retry after a
+        # process crash reconciles the same key instead of leaking orphan keys.
+        info = await self._owned_key_info(device, raw)
+        if info is not None:
+            if (
+                set(info['models']) != set(self.settings.all_models)
+                or set(info['allowed_routes']) | {'/v1/chat/completions'} != set(self.settings.inference_routes)
+            ):
+                raise unavailable()
+            await self._enable_chat(raw, info)
+            return
         await self.call(
             '/key/generate', {
                 'key': raw, 'key_alias': self.alias(device),

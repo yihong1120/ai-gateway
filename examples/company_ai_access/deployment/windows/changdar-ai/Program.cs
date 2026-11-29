@@ -18,7 +18,7 @@ namespace ChangdarAI {
     internal static class Package {
         internal const string RootPin = "338C3415CB3E60F67A7E50010E8D65EA2A30EF634F6C0A3009D391C86EC7BFFF";
         internal const string PublisherPin = "CCE5A188EC6E254BDFE3975645F5270C1F506F48491BC8B2F4B5C1D42A7CD24D";
-        internal static readonly string[] Scripts = {"Setup-CompanyAI.ps1", "Get-CompanyAIKey.ps1", "Start-CompanyCodex.ps1"};
+        internal static readonly string[] Scripts = {"Setup-CompanyAI.ps1", "Get-CompanyAIKey.ps1", "Start-CompanyCodex.ps1", "Start-CompanyAntigravity.ps1"};
         internal static string Hash(byte[] data) { using (var h = SHA256.Create()) return BitConverter.ToString(h.ComputeHash(data)).Replace("-", ""); }
         internal static byte[] Resource(string name) {
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload." + name)) {
@@ -140,6 +140,7 @@ namespace ChangdarAI {
     internal sealed class SetupForm : Form {
         private readonly CheckBox claude = new CheckBox {Text="Claude Code",Checked=true,AutoSize=true};
         private readonly CheckBox codex = new CheckBox {Text="Codex",Checked=true,AutoSize=true};
+        private readonly CheckBox antigravity = new CheckBox {Text="Google Antigravity（Windows 2.15 以上）",AutoSize=true};
         private readonly CheckBox consent = new CheckBox {Text="我同意在此 Windows 帳號信任 changdar-ai，並設定選取的工具。",AutoSize=true};
         private readonly CheckBox replace = new CheckBox {Text="將既有個人／其他供應商設定切換為公司設定（原設定會備份）",AutoSize=true};
         private readonly Button start = new Button {Text="開始設定",Width=150,Height=38,Enabled=false};
@@ -159,6 +160,8 @@ namespace ChangdarAI {
             {"COMPANY_NETWORK","無法通過公司網路檢查。請連上公司內網或核准 VPN，確認公司 DNS 後按「重新設定」。"},
             {"TOOL_INSTALL","開發工具下載或安裝未完成。請確認可連線官方下載站，再按「重新設定」；已成功安裝的工具會略過。"},
             {"CODEX_VERSION","已安裝的 Codex 版本與公司核准版本不同。請由 IT 更新；既有安裝已保留。"},
+            {"ANTIGRAVITY_INSTALL","請從 https://antigravity.google/download 安裝或更新 Windows 版 Antigravity 至 2.15 以上，再按「重新設定」。"},
+            {"ANTIGRAVITY_ACCESS","無法取得 Antigravity 的公司模型設定。請確認公司網路與此裝置的使用權限，再按「重新設定」。"},
             {"NETWORK_FAILED","公司服務暫時無法連線，重試仍未成功。請確認內網／VPN 後按「重新設定」。"},
             {"ACTIVATION_UNCERTAIN","尚未確認啟用結果，新的設定已保留。請恢復公司網路後重新設定；舊憑證可能已失效。"},
             {"CANCELLED","已取消設定。已安裝的工具會保留；可按「重新設定」繼續。"},
@@ -170,15 +173,15 @@ namespace ChangdarAI {
             var layout=new FlowLayoutPanel {Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(28),AutoScroll=true};
             layout.Controls.Add(new Label {Text="changdar-ai",Font=new Font(Font.FontFamily,25,FontStyle.Bold),AutoSize=true,Margin=new Padding(0,0,0,14)});
             layout.Controls.Add(new Label {Text="安裝並連接公司 AI 開發工具\n已安裝的工具會略過下載；公司核准版本仍會進行檢查。",AutoSize=true,Margin=new Padding(0,0,0,18)});
-            layout.Controls.Add(claude);layout.Controls.Add(codex);layout.Controls.Add(replace);
+            layout.Controls.Add(claude);layout.Controls.Add(codex);layout.Controls.Add(antigravity);layout.Controls.Add(replace);
             layout.Controls.Add(new Label {Text="開始後會加入公司的公開簽署憑證，並在下方顯示設定進度。\n瀏覽器出現驗證碼時，請核對後親自核准；金鑰不會顯示在網頁。",AutoSize=true,Margin=new Padding(0,18,0,10)});
             var details=new LinkLabel {Text="查看公司憑證指紋",AutoSize=true};
             details.LinkClicked+=(s,e)=>MessageBox.Show(this,"僅用於程式碼簽署；只加入目前帳號。\n\n根憑證 SHA256：\n"+Package.RootPin+"\n\n發行者 SHA256：\n"+Package.PublisherPin,"changdar-ai 憑證",MessageBoxButtons.OK,MessageBoxIcon.Information);
             var actions=new FlowLayoutPanel {AutoSize=true,WrapContents=false};actions.Controls.Add(start);actions.Controls.Add(cancel);
             var links=new FlowLayoutPanel {AutoSize=true,WrapContents=false};links.Controls.Add(browser);links.Controls.Add(copy);
             layout.Controls.Add(details);layout.Controls.Add(consent);layout.Controls.Add(actions);layout.Controls.Add(status);layout.Controls.Add(approval);layout.Controls.Add(links);layout.Controls.Add(progress);Controls.Add(layout);
-            EventHandler update=(s,e)=>start.Enabled=!running&&consent.Checked&&(claude.Checked||codex.Checked);
-            consent.CheckedChanged+=update;claude.CheckedChanged+=update;codex.CheckedChanged+=update;
+            EventHandler update=(s,e)=>start.Enabled=!running&&consent.Checked&&SelectedTools()!=null;
+            consent.CheckedChanged+=update;claude.CheckedChanged+=update;codex.CheckedChanged+=update;antigravity.CheckedChanged+=update;
             start.Click+=async(s,e)=>await Run();cancel.Click+=(s,e)=>RequestCancellation();
             browser.Click+=(s,e)=>{if(approvalUrl!=null)try{Process.Start(new ProcessStartInfo(approvalUrl){UseShellExecute=true});}catch{status.Text="無法自動開啟瀏覽器，請按「複製核准連結」自行開啟。";}};
             copy.Click+=(s,e)=>{if(approvalUrl!=null)try{Clipboard.SetText(approvalUrl);}catch{status.Text="無法使用剪貼簿，請從下方記錄複製核准連結。";}};
@@ -216,7 +219,8 @@ namespace ChangdarAI {
                 status.Text="等待瀏覽器核准；只開啟網頁尚未完成核准。";
             } else if(kind=="failed") {failureCode=Value(value,"code");status.Text=FailureMessage(failureCode);}
             else if(kind=="retry")status.Text="連線暫時失敗，正在自動重試（最多重試兩次）…";
-            else if(kind=="complete")status.Text="設定完成。請完整關閉所有 Windows Terminal／PowerShell 視窗，再重新開啟並輸入 claude 或 codex。";
+            else if(kind=="complete")status.Text=CompletionMessage();
+            else if(stage.IndexOf("Antigravity",StringComparison.OrdinalIgnoreCase)>=0)status.Text="正在設定公司 Antigravity…";
             else if(stage.IndexOf("Claude",StringComparison.Ordinal)>=0)status.Text="正在檢查或安裝 Claude Code；下載時間依網路速度而定…";
             else if(stage.IndexOf("Codex",StringComparison.Ordinal)>=0)status.Text="正在檢查或安裝 Codex；下載時間依網路速度而定…";
             else if(stage=="company VPN/DNS check")status.Text="正在檢查公司內網／VPN 與 DNS…";
@@ -226,8 +230,29 @@ namespace ChangdarAI {
             if(cancellationRequested&&kind!="complete"&&kind!="failed")status.Text="已要求取消，正在等待目前步驟安全結束；請保持視窗開啟。";
         }
         private static string FailureMessage(string code) {string message;return Failures.TryGetValue(code??"",out message)?message:Failures["SETUP_FAILED"];}
+        private string SelectedTools() {
+            if (claude.Checked && codex.Checked) return antigravity.Checked ? "All" : "Both";
+            if (claude.Checked) return antigravity.Checked ? "ClaudeAntigravity" : "Claude";
+            if (codex.Checked) return antigravity.Checked ? "CodexAntigravity" : "Codex";
+            return antigravity.Checked ? "Antigravity" : null;
+        }
+        private string CompletionMessage() {
+            var commands = new List<string>();
+            if (claude.Checked) commands.Add("claude");
+            if (codex.Checked) commands.Add("codex");
+            if (antigravity.Checked) commands.Add("antigravity");
+            return "設定完成。請重新開啟 Windows Terminal 或 PowerShell，再執行 " + string.Join(" 或 ", commands) + "。";
+        }
         internal static void TestUI(string report) {
             using(var form=new SetupForm()) {
+                if(form.SelectedTools()!="Both")throw new Exception("Default tool selection changed");
+                form.consent.Checked=true;
+                string[] selections={null,"Claude","Codex","Both","Antigravity","ClaudeAntigravity","CodexAntigravity","All"};
+                for(int mask=0;mask<selections.Length;mask++) {
+                    form.claude.Checked=(mask&1)!=0;form.codex.Checked=(mask&2)!=0;form.antigravity.Checked=(mask&4)!=0;
+                    if(form.SelectedTools()!=selections[mask]||form.start.Enabled!=(mask!=0)||
+                       form.CompletionMessage().EndsWith(" antigravity。", StringComparison.Ordinal)!=form.antigravity.Checked)throw new Exception("Tool selection regression");
+                }
                 form.running=true;
                 string link="https://changdar-server.mooo.com/company-ai/setup?request_id=00000000-0000-0000-0000-000000000001&user_code=ABCD-1234";
                 form.ApplyStatus(new Dictionary<string,object>{{"kind","approval"},{"stage","browser approval and device polling"},{"can_cancel",true},{"remaining",598},{"user_code","ABCD-1234"},{"approval_url",link}});
@@ -243,11 +268,11 @@ namespace ChangdarAI {
         }
         private async Task Run() {
             running=true;cancellationRequested=false;directory=null;lastStatus=failureCode=currentStage=null;approvalUrl=null;approval.Text="";progress.Clear();
-            start.Enabled=cancel.Enabled=browser.Enabled=copy.Enabled=false;claude.Enabled=codex.Enabled=consent.Enabled=replace.Enabled=false;
+            start.Enabled=cancel.Enabled=browser.Enabled=copy.Enabled=false;claude.Enabled=codex.Enabled=antigravity.Enabled=consent.Enabled=replace.Enabled=false;
             try {
                 if(new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))throw new InvalidOperationException("請關閉此程式，改以一般員工身分直接雙擊開啟。使用其他管理員帳號會將設定存到錯誤帳號。");
                 status.Text="正在核對安裝包、公司憑證與撤銷狀態…";
-                string tools=claude.Checked?(codex.Checked?"Both":"Claude"):"Codex";bool switchProvider=replace.Checked;timer.Start();
+                string tools=SelectedTools();bool switchProvider=replace.Checked;timer.Start();
                 int exit=await Task.Run(()=> {
                     directory=Package.Extract();Package.InstallUserTrust(directory);
                     string powershell=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"System32","WindowsPowerShell","v1.0","powershell.exe");
@@ -261,12 +286,12 @@ namespace ChangdarAI {
                 });
                 ReadStatus();
                 if(exit!=0)throw new InvalidOperationException(FailureMessage(failureCode)+(!string.IsNullOrEmpty(currentStage)?"\n失敗階段："+currentStage:""));
-                status.Text="設定完成。請完整關閉所有 Windows Terminal／PowerShell 視窗，再重新開啟並輸入 claude 或 codex。";
+                status.Text=CompletionMessage();
                 MessageBox.Show(this,status.Text,"changdar-ai",MessageBoxButtons.OK,MessageBoxIcon.Information);
             } catch(Exception error) {status.Text=error.Message;if(failureCode!="CANCELLED")MessageBox.Show(this,error.Message,"changdar-ai 設定未完成",MessageBoxButtons.OK,MessageBoxIcon.Error);}
             finally {
                 timer.Stop();running=false;cancel.Enabled=browser.Enabled=copy.Enabled=false;approvalUrl=null;approval.Text="";
-                claude.Enabled=codex.Enabled=consent.Enabled=replace.Enabled=true;start.Text="重新設定";start.Enabled=consent.Checked&&(claude.Checked||codex.Checked);
+                claude.Enabled=codex.Enabled=antigravity.Enabled=consent.Enabled=replace.Enabled=true;start.Text="重新設定";start.Enabled=consent.Checked&&SelectedTools()!=null;
             }
         }
     }

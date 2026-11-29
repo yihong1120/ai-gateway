@@ -1,6 +1,6 @@
 # Run on the dedicated, already provisioned signing VM. No trust/policy changes.
 [CmdletBinding()]
-param()
+param([switch]$LocalOutputOnly)
 $ErrorActionPreference='Stop'
 if ($env:COMPUTERNAME -ne 'CHANGDAR') { throw 'Use the approved signing VM.' }
 $settings=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'signing-input.json') -Raw | ConvertFrom-Json
@@ -26,6 +26,8 @@ $result=[ordered]@{version=$settings.version;unsigned_sha256=$settings.unsigned_
 [IO.File]::WriteAllText($report,($result|ConvertTo-Json),(New-Object Text.UTF8Encoding($false)))
 $zip=Join-Path $PSScriptRoot 'changdar-ai-installer-signed.zip'
 Compress-Archive -LiteralPath @($exe,$report) -DestinationPath $zip
-Invoke-WebRequest -UseBasicParsing -Method Put -Uri 'https://changdar-server.mooo.com/company-ai/signing/signed-release.zip' -InFile $zip -ContentType 'application/zip' -MaximumRedirection 0 -TimeoutSec 60 | Out-Null
+if (-not $LocalOutputOnly) {
+    Invoke-WebRequest -UseBasicParsing -Method Put -Uri 'https://changdar-server.mooo.com/company-ai/signing/signed-release.zip' -InFile $zip -ContentType 'application/zip' -MaximumRedirection 0 -TimeoutSec 60 | Out-Null
+}
 $result['signed_zip_sha256']=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
 $result|ConvertTo-Json

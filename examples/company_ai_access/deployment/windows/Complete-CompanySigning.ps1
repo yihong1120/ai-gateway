@@ -40,11 +40,14 @@ try {
     }
 } finally { if ($privateKey) { $privateKey.Dispose() } }
 $source=Join-Path $PSScriptRoot 'scripts'
+$scriptNames=@('Setup-CompanyAI.ps1','Get-CompanyAIKey.ps1','Start-CompanyCodex.ps1','Start-CompanyAntigravity.ps1')
+$seen=@{}
 foreach ($entry in $settings.files) {
-    if ($entry.name -notin @('Setup-CompanyAI.ps1','Get-CompanyAIKey.ps1','Start-CompanyCodex.ps1')) { throw 'Unexpected signing input.' }
+    if ($entry.name -cnotin $scriptNames -or $seen.ContainsKey($entry.name)) { throw 'Unexpected signing input.' }
+    $seen[$entry.name]=$true
     if ((Get-FileHash -LiteralPath (Join-Path $source $entry.name) -Algorithm SHA256).Hash -ne $entry.sha256) { throw 'Reviewed signing source hash changed.' }
 }
-if (@($settings.files).Count -ne 3) { throw 'All three reviewed scripts are required.' }
+if ($seen.Count -ne $scriptNames.Count) { throw 'All reviewed scripts are required.' }
 $output=Join-Path $StateDirectory $settings.signed_version
 if (-not (Test-Path -LiteralPath $output)) {
     & (Join-Path $PSScriptRoot 'Sign-CompanyAIRelease.ps1') -CertificateThumbprint $publisher.Thumbprint `
@@ -53,10 +56,10 @@ if (-not (Test-Path -LiteralPath $output)) {
 }
 $manifest=[IO.File]::ReadAllText((Join-Path $output 'release.json')) | ConvertFrom-Json
 if ($manifest.version -ne $settings.signed_version -or $manifest.root_sha256 -ne $settings.root_sha256 -or
-    $manifest.signer_thumbprint -ne $publisher.Thumbprint -or @($manifest.files).Count -ne 3) { throw 'Existing signed release identity differs.' }
+    $manifest.signer_thumbprint -ne $publisher.Thumbprint -or @($manifest.files).Count -ne $scriptNames.Count) { throw 'Existing signed release identity differs.' }
 $seen=@{}
 foreach ($entry in $manifest.files) {
-    if ($seen.ContainsKey($entry.name) -or $entry.name -notin @('Setup-CompanyAI.ps1','Get-CompanyAIKey.ps1','Start-CompanyCodex.ps1')) { throw 'Invalid signed manifest filenames.' }
+    if ($seen.ContainsKey($entry.name) -or $entry.name -cnotin $scriptNames) { throw 'Invalid signed manifest filenames.' }
     $seen[$entry.name]=$true
     $file=Join-Path $output $entry.name
     $signature=Get-AuthenticodeSignature -LiteralPath $file
@@ -66,7 +69,7 @@ foreach ($entry in $manifest.files) {
 }
 $archive=Join-Path $StateDirectory ($settings.signed_version + '.zip')
 if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }
-$files=@('Setup-CompanyAI.ps1','Get-CompanyAIKey.ps1','Start-CompanyCodex.ps1','release.json','Publisher.cer','RootCA.cer') | ForEach-Object {Join-Path $output $_}
+$files=($scriptNames + @('release.json','Publisher.cer','RootCA.cer')) | ForEach-Object {Join-Path $output $_}
 Compress-Archive -LiteralPath $files -DestinationPath $archive
 try {
     Invoke-WebRequest -UseBasicParsing -Method Put -Uri ($settings.portal + '/company-ai/signing/signed-release.zip') `

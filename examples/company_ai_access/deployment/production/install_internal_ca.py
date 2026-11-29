@@ -96,15 +96,19 @@ def install_tools(archive, expected):
     if hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
         raise ValueError('Signing toolkit checksum mismatch.')
     public = json.loads((PUBLIC / 'pki.json').read_text())
-    allowed = {
+    toolkit = {
         'New-CompanySigningRequest.ps1', 'Complete-CompanySigning.ps1', 'CompanyAI.Signing.ps1',
         'Sign-CompanyAIRelease.ps1', 'Install-CompanyAITrust.ps1', 'signing-settings.json', 'README.txt',
-        'scripts/Setup-CompanyAI.ps1', 'scripts/Get-CompanyAIKey.ps1', 'scripts/Start-CompanyCodex.ps1',
     }
+    legacy_scripts = {'Setup-CompanyAI.ps1', 'Get-CompanyAIKey.ps1', 'Start-CompanyCodex.ps1'}
     with zipfile.ZipFile(archive) as source:
+        settings = json.loads(source.read('signing-settings.json'))
+        scripts = {entry['name'] for entry in settings['files']}
+        if scripts not in (legacy_scripts, legacy_scripts | {'Start-CompanyAntigravity.ps1'}) or len(settings['files']) != len(scripts):
+            raise ValueError('Unexpected toolkit script manifest.')
+        allowed = toolkit | {'scripts/' + name for name in scripts}
         if set(source.namelist()) != allowed or len(source.namelist()) != len(allowed):
             raise ValueError('Unexpected toolkit files.')
-        settings = json.loads(source.read('signing-settings.json'))
         if settings['root_sha256'] != public['root_sha256'] or settings['portal'] != 'https://changdar-server.mooo.com':
             raise ValueError('Toolkit does not pin the actual production CA.')
         for entry in settings['files']:

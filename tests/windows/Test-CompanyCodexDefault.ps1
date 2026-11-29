@@ -18,19 +18,25 @@ if((Get-PreferredPathWithDirectory '' $preferred) -ne $preferred){throw 'Empty p
 $root=Join-Path ([IO.Path]::GetTempPath()) ('Company model '+[Guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($root)|Out-Null
 try {
-    $models=@('gemini-3.8-flash','gemini-3.5-flash-lite','gemini-4-argon')
+    $catalog=Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../examples/company_ai_access/codex-models.example.json') -Raw | ConvertFrom-Json
+    $models=@($catalog.models | ForEach-Object { $_.slug })
+    $metadata=@{models=$models;default_model='gemini-3.8-flash'}
     [IO.File]::WriteAllText((Join-Path $root 'models.json'),(@{models=@($models|ForEach-Object{@{slug=$_}})}|ConvertTo-Json -Depth 10))
-    foreach($model in $models+@('gpt-5.6-sol')) {
+    foreach($model in $models+@('gpt-5.6-sol','kimi-k2.6')) {
         [IO.File]::WriteAllText((Join-Path $root 'config.toml'),("model = `"$model`"`n[features]`ndaemon_auto_start = false`n"))
-        $flags=@(Get-CompanyCodexLaunchOverrides $root @{})
-        $expected=$model;if($model -eq 'gpt-5.6-sol'){$expected=$models[0]}
+        $flags=@(Get-CompanyCodexLaunchOverrides $root $metadata)
+        $expected=$model;if($models -cnotcontains $model){$expected=$models[0]}
         if($flags.Count -ne 8 -or $flags[1] -ne ('model="'+$expected+'"') -or $flags[3] -ne 'model_provider="company_ai"' -or $flags[5] -ne ('model_catalog_json='+ (ConvertTo-Json (Join-Path $root 'models.json') -Compress)) -or $flags[7] -ne 'features.daemon_auto_start=false'){throw 'Managed launch defaults were not pinned'}
         $forward=@($flags)+@('-m','gemini-4-argon','argument with spaces')
         if($forward[9] -ne 'gemini-4-argon' -or $forward[10] -ne 'argument with spaces'){throw 'Explicit model or literal arguments were lost'}
     }
     [IO.File]::WriteAllText((Join-Path $root 'models.json'),'{"models":[{"slug":"gpt-5.6-sol"}]}')
     $rejected=$false
-    try{$null=Get-CompanyCodexLaunchOverrides $root @{}}catch{$rejected=$true}
+    try{$null=Get-CompanyCodexLaunchOverrides $root $metadata}catch{$rejected=$true}
     if(-not $rejected){throw 'An unexpected model catalog was accepted'}
-    Write-Host 'PASS: company Flash default, all three saved choices, rejected GPT fallback, catalog/provider/daemon precedence and explicit model argument forwarding.'
+    $legacy = @('gemini-3.8-flash','gemini-3.5-flash-lite','gemini-4-argon')
+    [IO.File]::WriteAllText((Join-Path $root 'models.json'),(@{models=@($legacy|ForEach-Object{@{slug=$_}})}|ConvertTo-Json -Depth 10))
+    $flags=@(Get-CompanyCodexLaunchOverrides $root @{})
+    if ($flags[1] -ne 'model="gemini-3.8-flash"') { throw 'Legacy install metadata did not retain its default' }
+    Write-Host 'PASS: company default, all saved choices, exact alias casing, catalog/provider/daemon precedence and legacy install metadata.'
 }finally{Remove-Item -LiteralPath $root -Recurse -Force}

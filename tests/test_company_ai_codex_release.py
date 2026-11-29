@@ -19,14 +19,14 @@ def test_release_omits_runtime_secrets_and_has_verifiable_manifest(tmp_path):
     source = tmp_path / 'source'
     package = root / 'examples/company_ai_access'
     public = [path for path in package.rglob('*.py') if 'deployment' not in path.relative_to(package).parts]
-    public.extend(package / name for name in ('README.md', 'codex-models.example.json'))
+    public.extend(package / name for name in ('README.md', 'README-zh-tw.md', 'codex-models.example.json'))
     for directory, pattern in (('windows', '*.ps1'), ('ui', '*.html'), ('ui', '*.js')):
         public.extend((package / directory).glob(pattern))
     for path in public:
         target = source / path.relative_to(root)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
-    for name in EXTRA_FILES:
+    for name in (*EXTRA_FILES, 'README-zh-tw.md'):
         target = source / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(root / name, target)
@@ -46,8 +46,9 @@ def test_release_omits_runtime_secrets_and_has_verifiable_manifest(tmp_path):
         release_readme = archive.read('README-release.txt').decode()
         assert 'uv sync --frozen --no-dev --extra company-ai-access' in release_readme
         assert 'not the complete monorepo' in release_readme
-        assert 'Sign all three Windows scripts' in release_readme
+        assert 'Sign all Windows scripts' in release_readme
         assert {
+            'README-zh-tw.md', 'examples/company_ai_access/README-zh-tw.md',
             'pyproject.toml', 'uv.lock', 'README.md', 'CONTRIBUTING.md', 'LICENSE', 'config.example.toml',
             'examples/shared/config.py', 'examples/deployment/cli.py',
         } <= set(archive.namelist())
@@ -62,6 +63,7 @@ def test_release_omits_runtime_secrets_and_has_verifiable_manifest(tmp_path):
         )
         assert all(secret not in archive.read(name) for name in archive.namelist())
         assert 'examples/company_ai_access/windows/Start-CompanyCodex.ps1' in archive.namelist()
+        assert 'examples/company_ai_access/windows/Start-CompanyAntigravity.ps1' in archive.namelist()
         assert 'examples/company_ai_access/cli/export_handoff.py' not in archive.namelist()
         assert not any(name.startswith('docs/') and '-2026-' in name for name in archive.namelist())
         assert 'tests/test_company_ai_device_state.py' in archive.namelist()

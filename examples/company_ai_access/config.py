@@ -74,7 +74,7 @@ class Settings:
 
     @property
     def inference_routes(self):
-        routes = ['/v1/messages', '/v1/messages/count_tokens', '/v1/models']
+        routes = ['/v1/messages', '/v1/messages/count_tokens', '/v1/models', '/v1/chat/completions']
         if self.codex_models:
             routes.append('/v1/responses')
         return routes

@@ -28,6 +28,7 @@ class Policy(BaseModel):
     models: list[str]
     default_model: str
     codex_enabled: bool = False
+    antigravity_enabled: bool = False
     codex_models: list[str] = Field(default_factory=list)
     codex_release: str | None = None
     lease_seconds: int
@@ -85,6 +86,7 @@ class Started(BaseModel):
     verification_uri: str
     verification_uri_complete: str
     codex_enabled: bool = False
+    antigravity_enabled: bool = False
 
 
 class Pending(BaseModel):

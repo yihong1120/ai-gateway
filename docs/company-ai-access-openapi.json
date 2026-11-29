@@ -1460,6 +1460,11 @@
             "title": "Codex Enabled",
             "default": false
           },
+          "antigravity_enabled": {
+            "type": "boolean",
+            "title": "Antigravity Enabled",
+            "default": false
+          },
           "codex_models": {
             "items": {
               "type": "string"
@@ -1691,6 +1696,11 @@
           "codex_enabled": {
             "type": "boolean",
             "title": "Codex Enabled",
+            "default": false
+          },
+          "antigravity_enabled": {
+            "type": "boolean",
+            "title": "Antigravity Enabled",
             "default": false
           }
         },

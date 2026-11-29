@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import json
+import tomllib
 import unittest
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
 import httpx
+import yaml
 from fastapi import FastAPI
 from fastapi import HTTPException
 
@@ -22,6 +24,9 @@ from examples.company_ai_access.routers.inference import inference_router
 from examples.company_ai_access.schemas import Principal
 from examples.company_ai_access.services.inference import InferenceProxy
 from tests.test_company_ai_access import Fixture
+
+
+PAUSED_CLI_MODELS = ('Kimi-K2.5', 'Kimi-K2.6', 'grok-4.6', 'DeepSeek-V4-Flash', 'DeepSeek-V4-Pro')
 
 
 class CodexAPI(Fixture):
@@ -183,7 +188,17 @@ class CodexAPI(Fixture):
             self.assertNotIn(name, body)
         self.assertEqual(request.headers['authorization'], self.headers['Authorization'])
 
-    async def test_claude_and_codex_share_all_three_models(self):
+    async def test_paused_models_are_denied_on_both_protocols_before_forwarding(self):
+        for model in PAUSED_CLI_MODELS:
+            self.assertEqual((await self.post(model=model)).status_code, 403)
+            for path in ('messages', 'messages/count_tokens'):
+                response = await self.client.post(
+                    '/company-ai/v1/' + path, headers=self.headers, json={'model': model, 'messages': []},
+                )
+                self.assertEqual(response.status_code, 403)
+        self.assertFalse(self.forwarded)
+
+    async def test_claude_and_codex_share_all_company_models(self):
         for model in COMPANY_MODELS:
             self.assertEqual((await self.post(model=model)).status_code, 200)
             response = await self.client.post(
@@ -193,7 +208,9 @@ class CodexAPI(Fixture):
             )
             self.assertEqual(response.status_code, 200)
         models = await self.client.get('/company-ai/v1/models', headers=self.headers)
-        config = await self.client.get('/company-ai/v1/codex/config', headers=self.headers)
+        config = await self.client.get(
+            '/company-ai/v1/codex/config', headers={**self.headers, 'X-Company-AI-Catalog-Version': '2'},
+        )
         self.assertEqual([m['id'] for m in models.json()['data']], config.json()['models'])
         self.assertEqual(config.json()['models'], list(COMPANY_MODELS))
         self.assertEqual(config.json()['default_model'], COMPANY_MODELS[0])
@@ -202,7 +219,10 @@ class CodexAPI(Fixture):
     async def test_catalog_is_authenticated_and_matches_policy(self):
         path = '/company-ai/v1/codex/config'
         self.assertEqual((await self.client.get(path)).status_code, 401)
-        response = await self.client.get(path, headers=self.headers)
+        legacy = await self.client.get(path, headers=self.headers)
+        self.assertEqual(legacy.json()['models'], list(COMPANY_MODELS[:3]))
+        self.assertEqual(legacy.json()['catalog'], candidate(COMPANY_MODELS[:3], 32768))
+        response = await self.client.get(path, headers={**self.headers, 'X-Company-AI-Catalog-Version': '2'})
         self.assertEqual(response.json()['catalog'], candidate(COMPANY_MODELS, 32768))
         self.assertEqual(response.json()['release'], self.settings.codex_release)
         self.assertNotIn(self.ready['key'], response.text)
@@ -359,7 +379,7 @@ class CodexAPI(Fixture):
             ('get', '/company-ai/v1/responses/resp_other'),
             ('delete', '/company-ai/v1/responses/resp_other'),
             ('post', '/company-ai/v1/responses/compact'),
-            ('post', '/company-ai/v1/chat/completions'),
+            ('get', '/company-ai/v1/chat/completions/completion-id'),
         ]:
             self.assertEqual(
                 (await self.client.request(method, path, headers=self.headers)).status_code,
@@ -426,6 +446,7 @@ class CodexAPI(Fixture):
                 '/v1/messages',
                 '/v1/messages/count_tokens',
                 '/v1/models',
+                '/v1/chat/completions',
                 '/v1/responses',
             ],
         )
@@ -536,3 +557,18 @@ class Envelope(unittest.TestCase):
             ],
         }
         self.assertEqual(envelope(value)['input'], value['input'])
+
+
+def test_company_catalog_matches_configured_cli_access_to_gateway_routes():
+    examples = Path(__file__).resolve().parents[1] / 'examples'
+    routes = {r['model_name'] for r in yaml.safe_load((examples / 'litellm/config.yaml').read_text())['model_list']}
+    policy = tomllib.loads(
+        (examples.parent / 'config.example.toml').read_text(),
+    )['company_ai_access']['AI_ACCESS_MODELS']
+    assert tuple(policy.split(',')) == COMPANY_MODELS
+    assert set(COMPANY_MODELS) == {name for name in routes if name.startswith(('gemini-', 'claude-'))}
+    assert set(PAUSED_CLI_MODELS) <= routes
+    assert COMPANY_MODELS[0] == 'gemini-3.8-flash'
+    assert json.loads(
+        (examples / 'company_ai_access/codex-models.example.json').read_text(),
+    ) == candidate(COMPANY_MODELS, 32768)

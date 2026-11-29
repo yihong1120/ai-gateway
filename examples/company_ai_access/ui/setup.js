@@ -2,6 +2,8 @@
 const statusElement = document.getElementById('status');
 const button = document.getElementById('approve');
 const toolChoice = document.getElementById('tool-choice');
+const choicesWithCodex = new Set(['Codex', 'Both', 'CodexAntigravity', 'All']);
+const choicesWithAntigravity = new Set(['Antigravity', 'ClaudeAntigravity', 'CodexAntigravity', 'All']);
 function showInstallCommand() {
   const tool = toolChoice.value;
   const switches = tool === 'Both' ? '' : ' -Tools ' + tool;
@@ -59,13 +61,12 @@ async function load() {
   button.disabled = true;
   try {
     const policy = await request('/policy');
+    const unavailable = (tool) => (choicesWithCodex.has(tool) && !policy.codex_enabled)
+      || (choicesWithAntigravity.has(tool) && !policy.antigravity_enabled);
     for (const option of toolChoice.options) {
-      if (option.value !== 'Claude') {
-        option.disabled = !policy.codex_enabled;
-        option.textContent = (option.value === 'Codex' ? 'Codex CLI' : 'Claude Code 與 Codex CLI') + (policy.codex_enabled ? '' : '（公司尚未開放）');
-      }
+      option.disabled = unavailable(option.value);
     }
-    if (!policy.codex_enabled && toolChoice.value !== 'Claude') {
+    if (unavailable(toolChoice.value)) {
       toolChoice.value = 'Claude';
       showInstallCommand();
     }

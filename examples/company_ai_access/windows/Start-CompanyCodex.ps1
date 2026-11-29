@@ -6,15 +6,24 @@ function Get-CompanyCodexLaunchOverrides([string]$ManagedHome, $Metadata) {
     $catalogPath = Join-Path $ManagedHome 'models.json'
     $catalog = [IO.File]::ReadAllText($catalogPath) | ConvertFrom-Json
     $models = @($catalog.models | ForEach-Object { [string]$_.slug })
-    if ($models.Count -ne 3 -or ($models -join ',') -cne 'gemini-3.8-flash,gemini-3.5-flash-lite,gemini-4-argon') {
+    $approved = @($Metadata.models)
+    $model = [string]$Metadata.default_model
+    if ($null -eq $Metadata.models -and -not $model) {
+        # Install metadata written before model policy was stored locally.
+        $approved = @('gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-argon')
+        $model = $approved[0]
+    }
+    if (-not $model -or $approved -cnotcontains $model -or
+        $approved -notmatch '^[A-Za-z0-9._/-]{1,200}$' -or
+        @($approved | Select-Object -Unique).Count -ne $approved.Count -or
+        $models.Count -ne $approved.Count -or ($models -join ',') -cne ($approved -join ',')) {
         throw 'The company model catalog is invalid.'
     }
-    $model = $models[0]
     # Respect a saved choice in the managed file, while rejecting project/GPT
     # overrides. This generated file has its model in the root preamble.
     $preamble = ([IO.File]::ReadAllText((Join-Path $ManagedHome 'config.toml')) -split '(?m)^\s*\[', 2)[0]
     $match = [regex]::Match($preamble, '(?m)^model\s*=\s*["' + "'" + ']([^"' + "'" + ']+)["' + "'" + ']\s*(?:#.*)?$')
-    if ($match.Success -and $models -contains $match.Groups[1].Value) { $model = $match.Groups[1].Value }
+    if ($match.Success -and $models -ccontains $match.Groups[1].Value) { $model = $match.Groups[1].Value }
     return @('--config', ('model=' + (ConvertTo-Json -InputObject $model -Compress)),
         '--config', 'model_provider="company_ai"',
         '--config', ('model_catalog_json=' + (ConvertTo-Json -InputObject $catalogPath -Compress)),

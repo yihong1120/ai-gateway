@@ -38,6 +38,7 @@ def test_login_link_preserves_request_and_escapes_html():
             assert parse_qs(login.query)['return_to'] == [target]
             assert page.headers['cache-control'] == 'no-store'
             assert '<option value="Both" selected disabled>' in page.text
+            assert '<option value="Antigravity" disabled>Antigravity 桌面版</option>' in page.text
             assert "script-src 'self'" in page.headers['content-security-policy']
             assert 'changdar-ai 電腦設定與綁定' in page.text
             assert 'href="/company-ai/downloads/changdar-ai-setup.exe"' in page.text
@@ -84,6 +85,8 @@ function browser(responses, saved = new Map()) {
   }
   const calls = [], redirects = [], timers = new Set();
   elements['tool-choice'].value = 'Both';
+  elements['tool-choice'].options = ['Claude','Codex','Both','Antigravity','ClaudeAntigravity','CodexAntigravity','All']
+    .map(value => ({value}));
   const location = {origin:'https://changdar-server.mooo.com', pathname:'/company-ai/setup',
     search:'?request_id='+id+'&user_code=C764-B324', assign(url) { redirects.push(url); }};
   const context = {document:{getElementById: n => elements[n],
@@ -146,9 +149,15 @@ function browser(responses, saved = new Map()) {
   await b.elements.approve.events.click();
   assert.equal(b.elements.approve.disabled,true);
   assert.equal(b.calls.length,3,'Expired session must not submit approval without CSRF');
-  b = browser([reply(200,{codex_enabled:false}),pending()]); await flush();
+  assert.equal(b.elements['tool-choice'].options.find(o => o.value === 'Antigravity').disabled,true);
+  b = browser([reply(200,{codex_enabled:false,antigravity_enabled:true}),pending()]); await flush();
   assert.equal(b.elements['tool-choice'].value,'Claude');
   assert.ok(b.elements['install-command'].textContent.endsWith(' -Tools Claude'));
+  for (const option of b.elements['tool-choice'].options) {
+    assert.equal(option.disabled, ['Codex','Both','CodexAntigravity','All'].includes(option.value));
+  }
+  b.elements['tool-choice'].value = 'Antigravity'; b.elements['tool-choice'].events.change();
+  assert.ok(b.elements['install-command'].textContent.endsWith(' -Tools Antigravity'));
 })().catch(error=>{console.error(error);process.exit(1);});
 """
     result = subprocess.run(

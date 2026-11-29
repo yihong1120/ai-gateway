@@ -5,7 +5,8 @@ param(
     [string]$Portal = 'https://ai-dev.changdar-server.mooo.com',
     [switch]$InstallClaude,
     [switch]$InstallCodex,
-    [ValidateSet('Claude', 'Codex', 'Both')]
+    [switch]$InstallAntigravity,
+    [ValidateSet('Claude', 'Codex', 'Both', 'Antigravity', 'ClaudeAntigravity', 'CodexAntigravity', 'All')]
     [string]$Tools = 'Both',
     [switch]$ReplaceProviderConfig,
     [switch]$RepairPathOnly,
@@ -20,6 +21,7 @@ $acked = $false
 $ackAttempted = $false
 $previousEnvironment = @{}
 $codexEnvironmentSnapshots = [ordered]@{}
+$antigravityPathSnapshot = $null
 $fileSnapshots = [ordered]@{}
 $stage = 'initial checks'
 $script:canCancel = $true
@@ -131,6 +133,8 @@ function Get-SetupFailureCode($Failure) {
     }
     if ($script:stage -eq 'reading existing Claude configuration') { return 'PROVIDER_CONFIG' }
     if ($script:stage -eq 'verifying installed Codex CLI release') { return 'CODEX_VERSION' }
+    if ($script:stage -eq 'Antigravity App installation') { return 'ANTIGRAVITY_INSTALL' }
+    if ($script:stage -eq 'verifying Antigravity gateway access') { return 'ANTIGRAVITY_ACCESS' }
     if ($script:stage -eq 'company VPN/DNS check') { return 'COMPANY_NETWORK' }
     if ($script:stage -match 'Claude Code installation|official Codex CLI installer') { return 'TOOL_INSTALL' }
     if ($status -or (Test-SetupTransientFailure $Failure)) { return 'NETWORK_FAILED' }
@@ -411,21 +415,21 @@ function Enable-ClaudeNativePath {
 }
 
 function Get-CompanyTools([string]$Selection) {
-    if ($Selection -eq 'Both') { return @('Claude', 'Codex') }
-    return @($Selection)
+    switch ($Selection) {
+        'Both' { return @('Claude', 'Codex') }
+        'All' { return @('Claude', 'Codex', 'Antigravity') }
+        'ClaudeAntigravity' { return @('Claude', 'Antigravity') }
+        'CodexAntigravity' { return @('Codex', 'Antigravity') }
+        default { return @($Selection) }
+    }
 }
 
 function Get-CompanyToolPlan([string]$Selection, [System.Collections.IDictionary]$Parameters) {
-    # Retain legacy explicit install switches; a plain setup now selects both.
-    if ($Parameters.Keys -notcontains 'Tools' -and ($Parameters['InstallClaude'] -or $Parameters['InstallCodex'])) {
-        if ($Parameters['InstallClaude'] -and $Parameters['InstallCodex']) { $Selection = 'Both' }
-        elseif ($Parameters['InstallCodex']) { $Selection = 'Codex' }
-        else { $Selection = 'Claude' }
-    }
     $tools = @(Get-CompanyTools $Selection)
-    if (($Parameters['InstallClaude'] -and $tools -notcontains 'Claude') -or
-        ($Parameters['InstallCodex'] -and $tools -notcontains 'Codex')) {
-        throw 'Installation switches must match -Tools Claude, Codex or Both.'
+    $requested = @('Claude', 'Codex', 'Antigravity' | Where-Object { $Parameters['Install' + $_] })
+    if ($Parameters.Keys -notcontains 'Tools' -and $requested.Count) { $tools = $requested }
+    foreach ($name in $requested) {
+        if ($tools -notcontains $name) { throw 'Installation switches must match -Tools.' }
     }
     $maintenance = $Parameters['RepairPathOnly'] -or $Parameters['RefreshModelsOnly']
     return [PSCustomObject]@{
@@ -434,6 +438,8 @@ function Get-CompanyToolPlan([string]$Selection, [System.Collections.IDictionary
             ($Parameters.Keys -notcontains 'InstallClaude' -or [bool]$Parameters['InstallClaude']))
         install_codex = (-not $maintenance -and $tools -contains 'Codex' -and
             ($Parameters.Keys -notcontains 'InstallCodex' -or [bool]$Parameters['InstallCodex']))
+        install_antigravity = (-not $maintenance -and $tools -contains 'Antigravity' -and
+            ($Parameters.Keys -notcontains 'InstallAntigravity' -or [bool]$Parameters['InstallAntigravity']))
     }
 }
 
@@ -490,14 +496,40 @@ function Restore-FileSnapshots {
     if ($failed) { throw 'Some configuration files could not be restored. Contact IT.' }
 }
 
-function Enable-CompanyPath([string]$Directory, [switch]$Prefer) {
+function Enable-CompanyPath([string]$Directory, [switch]$Prefer, [switch]$SaveAntigravityPath) {
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
-    try { Update-UserPathKey $key $Directory ([bool]$Prefer) }
+    try {
+        if ($SaveAntigravityPath -and -not $script:antigravityPathSnapshot) {
+            $raw = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            $kind = if ($key.GetValueNames() -contains 'Path') { $key.GetValueKind('Path') }
+            $script:antigravityPathSnapshot = @{
+                value = $raw; kind = $kind; process = $env:Path
+                expectedUser = Get-PreferredPathWithDirectory $raw $Directory
+                expectedProcess = Get-PreferredPathWithDirectory ([string]$env:Path) $Directory
+            }
+        }
+        Update-UserPathKey $key $Directory ([bool]$Prefer)
+    }
     finally { $key.Dispose() }
     if ($Prefer) { $env:Path = Get-PreferredPathWithDirectory ([string]$env:Path) $Directory }
     else { $env:Path = Get-PathWithDirectory ([string]$env:Path) $Directory }
     try { Send-EnvironmentChange }
     catch { Write-Warning 'User PATH was saved. Fully close and reopen Windows Terminal to refresh it.' }
+}
+
+function Restore-AntigravityPath {
+    $saved = $script:antigravityPathSnapshot
+    if (-not $saved) { return }
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    try {
+        $current = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        if ($current -ceq $saved.expectedUser -and $current -cne $saved.value) {
+            if ($null -eq $saved.kind) { $key.DeleteValue('Path', $false) }
+            else { $key.SetValue('Path', $saved.value, $saved.kind) }
+        }
+    } finally { $key.Dispose() }
+    if ($env:Path -ceq $saved.expectedProcess) { $env:Path = $saved.process }
+    try { Send-EnvironmentChange } catch { Write-Warning 'Reopen Windows Terminal to refresh PATH.' }
 }
 
 function Get-CodexEnvironmentValue([string]$Target) {
@@ -654,8 +686,10 @@ function Get-CodexPolicyFailureMessage([int]$Status, [string]$Code) {
 }
 
 function Get-CompanyCodexPolicy([string]$Origin, $Headers) {
+    $catalogHeaders = $Headers.Clone()
+    $catalogHeaders['X-Company-AI-Catalog-Version'] = '2'
     try {
-        $policy = Invoke-SetupRetry { Invoke-RestMethod -Uri ($Origin + '/company-ai/v1/codex/config') -Headers $Headers -TimeoutSec 20 -MaximumRedirection 0 } 'Codex model policy'
+        $policy = Invoke-SetupRetry { Invoke-RestMethod -Uri ($Origin + '/company-ai/v1/codex/config') -Headers $catalogHeaders -TimeoutSec 20 -MaximumRedirection 0 } 'Codex model policy'
     } catch {
         if ($_.Exception -is [OperationCanceledException]) { throw }
         $failure = $_
@@ -666,7 +700,7 @@ function Get-CompanyCodexPolicy([string]$Origin, $Headers) {
         throw (Get-CodexPolicyFailureMessage $status $code)
     }
     try { Assert-CodexPolicy $policy $Origin }
-    catch { throw 'The company Codex policy is invalid. IT must verify the approved release, company gateway URL and ordered three-model catalog.' }
+    catch { throw 'The company Codex policy is invalid. IT must verify the approved release, company gateway URL and ordered model catalog.' }
     return $policy
 }
 
@@ -890,6 +924,129 @@ function Update-InstalledCodexModels([string]$Origin, [string]$StateDirectory) {
     Write-Host ('changdar-ai Codex models updated: ' + ($policy.models -join ', ') + '. Open a new terminal and run codex.')
 }
 
+function Sync-CompanyAntigravityLauncher([string]$Origin, [string]$StateDirectory) {
+    $name = 'Start-CompanyAntigravity.ps1'
+    $target = Join-Path $StateDirectory $name
+    Save-FileSnapshot $target
+    $temporary = Join-Path $StateDirectory ([Guid]::NewGuid().ToString('N') + '.ps1')
+    try {
+        $source = Join-Path $PSScriptRoot $name
+        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+            Invoke-SetupRetry { Invoke-WebRequest ($Origin + '/company-ai/v1/antigravity/' + $name) -UseBasicParsing -TimeoutSec 20 -MaximumRedirection 0 -OutFile $temporary } 'Company Antigravity launcher download' | Out-Null
+            $source = $temporary
+        }
+        $launcherSignature = Get-AuthenticodeSignature -LiteralPath $source
+        $setupSignature = Get-AuthenticodeSignature -LiteralPath $PSCommandPath
+        if ($launcherSignature.Status -ne 'Valid' -or $setupSignature.Status -ne 'Valid' -or
+            $launcherSignature.SignerCertificate.Thumbprint -ne $setupSignature.SignerCertificate.Thumbprint) {
+            throw 'The Antigravity launcher must be signed by the company setup publisher.'
+        }
+        Write-AtomicBytes $target ([IO.File]::ReadAllBytes($source))
+    } finally { Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue }
+}
+
+function Invoke-CompanyAntigravitySetup([string]$StateDirectory, [switch]$Prepare, [switch]$InstallIfMissing, [switch]$TryExisting) {
+    $launcher = Join-Path $StateDirectory 'Start-CompanyAntigravity.ps1'
+    $shell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+    $options = @('-CheckAccess')
+    if ($Prepare) { $options = @('-Prepare') }
+    if ($InstallIfMissing) { $options += '-InstallIfMissing' }
+    & $shell -NoProfile -NonInteractive -ExecutionPolicy AllSigned -File $launcher @options | Out-Host
+    if ($TryExisting -and $LASTEXITCODE -eq 2) { return $false }
+    if ($LASTEXITCODE -ne 0) { throw 'Company Antigravity setup could not complete. See the preceding message.' }
+    if ($TryExisting) { return $true }
+}
+
+function Test-CompanyAntigravityWrapper($Item, [string]$Wrapper) {
+    return ($Item -is [IO.FileInfo] -and -not ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+        $Item.Length -eq [Text.Encoding]::UTF8.GetByteCount($Wrapper) -and
+        [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($Item.FullName)) -ceq $Wrapper)
+}
+
+function Set-CompanyAntigravityWrapper([string]$StateDirectory) {
+    $bin = Join-Path $StateDirectory 'bin'
+    $command = Join-Path $bin 'antigravity.cmd'
+    $wrapper = @('@echo off', '"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy AllSigned -File "%~dp0..\Start-CompanyAntigravity.ps1"', 'exit /b %ERRORLEVEL%', '') -join [Environment]::NewLine
+    $existing = Get-Item -LiteralPath $command -Force -ErrorAction SilentlyContinue
+    if ($existing) {
+        if (-not (Test-CompanyAntigravityWrapper $existing $wrapper)) {
+            throw "An existing command occupies $command. Move it before running Antigravity setup again."
+        }
+    } else {
+        Save-FileSnapshot $command
+        Write-Atomic $command $wrapper
+    }
+    $legacy = Join-Path $bin 'company-antigravity.cmd'
+    $previous = Get-Item -LiteralPath $legacy -Force -ErrorAction SilentlyContinue
+    if (Test-CompanyAntigravityWrapper $previous $wrapper) {
+        Save-FileSnapshot $legacy
+        Remove-Item -LiteralPath $legacy
+    }
+    return $command
+}
+
+function Enable-CompanyAntigravityCommand([string]$StateDirectory) {
+    $bin = Join-Path $StateDirectory 'bin'
+    Protect-Directory $bin
+    $command = Set-CompanyAntigravityWrapper $StateDirectory
+    # A new Windows terminal combines machine PATH before user PATH.
+    $previousPath = $env:Path
+    try {
+        $userPath = Get-PreferredPathWithDirectory ([string][Environment]::GetEnvironmentVariable('Path', 'User')) $bin
+        $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        $env:Path = (@($machinePath, $userPath) | Where-Object { $_ }) -join ';'
+        $found = Get-Command antigravity -ErrorAction SilentlyContinue
+        if (-not $found -or $found.CommandType -ne 'Application' -or
+            -not [StringComparer]::OrdinalIgnoreCase.Equals($found.Source, $command)) {
+            throw 'Another antigravity command takes precedence. Resolve the conflicting alias or system PATH entry, then run Antigravity setup again.'
+        }
+    } finally { $env:Path = $previousPath }
+    $programs = [Environment]::GetFolderPath('Programs', 'Create')
+    $shortcutPath = Join-Path $programs 'ChangDar AI - Antigravity.lnk'
+    Save-FileSnapshot $shortcutPath
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($shortcutPath)
+    $shortcut.TargetPath = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+    $shortcut.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy AllSigned -File "' + (Join-Path $StateDirectory 'Start-CompanyAntigravity.ps1') + '" -ShowErrors'
+    $shortcut.WorkingDirectory = $env:USERPROFILE
+    $shortcut.WindowStyle = 7
+    $shortcut.Save()
+    Enable-CompanyPath $bin -Prefer -SaveAntigravityPath
+}
+
+function Update-InstalledAntigravity([string]$Origin, [string]$StateDirectory, [switch]$Repair) {
+    foreach ($path in @((Split-Path $StateDirectory -Parent), $StateDirectory, (Join-Path $StateDirectory 'device.json'))) {
+        if (-not (Test-Path -LiteralPath $path) -or ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Run normal company Antigravity setup first.'
+        }
+    }
+    $device = [IO.File]::ReadAllText((Join-Path $StateDirectory 'device.json')) | ConvertFrom-Json
+    if ($device.portal -cne $Origin -or $device.tools -notcontains 'Antigravity') { throw 'Run normal company Antigravity setup first.' }
+    Sync-CompanyAntigravityLauncher $Origin $StateDirectory
+    if ($Repair) {
+        Invoke-CompanyAntigravitySetup $StateDirectory -Prepare
+        Enable-CompanyAntigravityCommand $StateDirectory
+    } else {
+        # The launcher reads live model policy on every launch.
+        Set-SetupStage 'verifying Antigravity gateway access'
+        Invoke-CompanyAntigravitySetup $StateDirectory
+    }
+}
+
+function Add-AntigravityToExistingDevice($Device, [string[]]$InstalledTools, [string]$StateDirectory) {
+    Set-SetupStage 'verifying Antigravity gateway access'
+    $deadline = [long]$Device.confirmation_due_at
+    if (-not $Device.device_id -or $deadline -le 0) { throw 'Company device metadata is incomplete. Contact IT to recover your enrollment.' }
+    if ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -ge $deadline) { return $false }
+    if (-not (Invoke-CompanyAntigravitySetup $StateDirectory -TryExisting)) { return $false }
+    Enable-CompanyAntigravityCommand $StateDirectory
+    if ($InstalledTools -notcontains 'Antigravity') {
+        Set-Property $Device 'tools' @($InstalledTools + 'Antigravity')
+        Write-Atomic (Join-Path $StateDirectory 'device.json') ($Device | ConvertTo-Json -Depth 20)
+    }
+    return $true
+}
+
 function Show-ApprovalInstructions([Uri]$Verification, [string]$Code) {
     Write-Host ''
     Write-Host ('Verify this code in your browser: ' + $Code)
@@ -919,7 +1076,7 @@ try {
     $stateRoot = Join-Path $env:LOCALAPPDATA 'CompanyAI'
     $state = Join-Path $stateRoot $uri.Host
     if ($RepairPathOnly) {
-        if ($InstallClaude -or $InstallCodex -or $ReplaceProviderConfig -or $RefreshModelsOnly) { throw 'Use -RepairPathOnly without other action switches.' }
+        if ($InstallClaude -or $InstallCodex -or $InstallAntigravity -or $ReplaceProviderConfig -or $RefreshModelsOnly) { throw 'Use -RepairPathOnly without other action switches.' }
         Set-SetupStage 'repairing selected tool PATH'
         if ($selected -contains 'Claude') { Enable-ClaudeNativePath }
         if ($selected -contains 'Codex') {
@@ -931,17 +1088,22 @@ try {
             Sync-CompanyCodexLauncher $Portal $state
             Enable-CompanyCodexCommand $state $installed.executable
         }
-        Write-Host 'Selected tool PATH repair completed. Open a new terminal; run claude or codex for the selected tools.'
+        if ($selected -contains 'Antigravity') {
+            $settingsChanged = $true
+            Update-InstalledAntigravity $Portal $state -Repair
+        }
+        Write-Host 'Selected tool PATH repair completed. Open a new terminal.'
         return
     }
     if ($RefreshModelsOnly) {
-        if ($InstallClaude -or $InstallCodex -or $ReplaceProviderConfig) { throw 'Use -RefreshModelsOnly without installation or provider replacement switches.' }
+        if ($InstallClaude -or $InstallCodex -or $InstallAntigravity -or $ReplaceProviderConfig) { throw 'Use -RefreshModelsOnly without installation or provider replacement switches.' }
         Set-SetupStage 'refreshing installed company model settings'
         # Capture both clients so a failed combined refresh restores both.
         if ($selected -contains 'Claude') { Save-FileSnapshot (Join-Path $env:USERPROFILE '.claude\settings.json') }
         $settingsChanged = $true
         if ($selected -contains 'Codex') { Update-InstalledCodexModels $Portal $state }
         if ($selected -contains 'Claude') { Update-InstalledCompanyModels $Portal }
+        if ($selected -contains 'Antigravity') { Update-InstalledAntigravity $Portal $state }
         return
     }
     Set-SetupStage 'company VPN/DNS check'
@@ -992,6 +1154,12 @@ try {
         Assert-LocalAtomicWrites (Join-Path $state 'codex')
         Assert-LocalAtomicWrites (Join-Path $state 'bin')
     }
+    if ($selected -contains 'Antigravity') {
+        Set-SetupStage 'Antigravity App installation'
+        $settingsChanged = $true
+        Sync-CompanyAntigravityLauncher $Portal $state
+        Invoke-CompanyAntigravitySetup $state -Prepare -InstallIfMissing:$toolPlan.install_antigravity
+    }
     $bytes = New-Object byte[] 32
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
     try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
@@ -1007,9 +1175,20 @@ try {
         $replace = $old.device_id
         if ($old.tools) { $installedTools = @($old.tools) }
         else { $installedTools = @('Claude') }
+        if ($selected.Count -eq 1 -and $selected -contains 'Antigravity') {
+            if (Add-AntigravityToExistingDevice $old $installedTools $state) {
+                Write-SetupStatus 'complete' 'COMPLETED'
+                Write-Host 'Antigravity is ready with your existing employee credential. Open ChangDar AI - Antigravity from Start, or run antigravity in a new terminal.'
+                return
+            }
+            Write-Host 'Your company device approval needs renewal. Continue with browser approval.'
+        }
     }
     $prepared = Start-CompanyEnrollment $Portal $state ($selected -contains 'Codex') $toolPlan.install_codex $env:COMPUTERNAME $challenge $replace
     $started = $prepared.started
+    if ($selected -contains 'Antigravity' -and $started.antigravity_enabled -ne $true) {
+        throw 'Antigravity gateway support is unavailable. Contact IT to enable it before browser approval.'
+    }
     $codexExecutable = $prepared.executable
     $verification = [Uri]$started.verification_uri_complete
     if ($verification.GetLeftPart([UriPartial]::Authority) -ne $Portal) { throw 'Unexpected verification origin.' }
@@ -1087,6 +1266,11 @@ try {
     }
     $installedTools = @(($installedTools + $selected) | Select-Object -Unique)
     Write-Atomic $devicePath (@{ portal = $Portal; device_id = $ready.device_id; confirmation_due_at = $ready.confirmation_due_at; tools = $installedTools } | ConvertTo-Json)
+    if ($selected -contains 'Antigravity') {
+        Set-SetupStage 'verifying Antigravity gateway access'
+        Invoke-CompanyAntigravitySetup $state
+        Enable-CompanyAntigravityCommand $state
+    }
     Set-SetupStage 'acknowledging activation'
     for ($attempt = 0; $attempt -lt 3; $attempt++) {
         $ackAttempted = $true
@@ -1098,6 +1282,7 @@ try {
     Write-SetupStatus 'complete' 'COMPLETED'
     Write-Host 'changdar-ai setup completed. Open a new terminal.'
     if ($selected -contains 'Claude') { Write-Host 'Claude Code: run claude' }
+    if ($selected -contains 'Antigravity') { Write-Host 'Antigravity: quit the app, then open ChangDar AI - Antigravity from Start, or run antigravity.' }
     if ($selected -contains 'Codex') { Write-Host 'Codex: run codex (company CODEX_HOME is selected; personal configuration files are preserved)' }
     Write-Host 'The company renews this credential up to the browser-confirmation deadline. No key copying is needed.'
 } catch {
@@ -1106,6 +1291,8 @@ try {
     if ($settingsChanged -and -not $acked -and -not $ackAttempted) {
         try { Restore-FileSnapshots }
         catch { [Console]::Error.WriteLine('Some configuration files could not be restored. Contact IT before retrying.') }
+        try { Restore-AntigravityPath }
+        catch { [Console]::Error.WriteLine('The previous Antigravity PATH could not be fully restored. Contact IT before retrying.') }
         try { Restore-CodexEnvironment }
         catch { [Console]::Error.WriteLine('The previous Codex environment could not be fully restored. Contact IT before retrying.') }
         foreach ($name in $previousEnvironment.Keys) { [Environment]::SetEnvironmentVariable($name, $previousEnvironment[$name], 'User') }

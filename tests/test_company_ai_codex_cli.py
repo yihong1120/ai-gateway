@@ -140,7 +140,7 @@ New-CompanyCodexConfig $policy 'synthetic-helper.ps1' $env:COMPANYAI_TEST_CATALO
         os.close(master)
 
 
-def test_installed_codex_picker_contains_exactly_the_three_company_models(tmp_path):
+def test_installed_codex_picker_matches_the_ordered_company_models(tmp_path):
     executable = shutil.which('codex')
     if not executable:
         pytest.skip('Codex CLI is not installed.')
@@ -205,20 +205,15 @@ def test_installed_codex_picker_contains_exactly_the_three_company_models(tmp_pa
 
     models = asyncio.run(listing())
     assert [model['model'] for model in models] == list(COMPANY_MODELS)
-    assert [model['displayName'] for model in models] == [
-        'Gemini 3.8 Flash',
-        'Gemini 3.5 Flash Lite',
-        'Gemini 4 Argon',
-    ]
+    entries = json.loads(catalog.read_text())['models']
+    assert [model['displayName'] for model in models] == [entry['display_name'] for entry in entries]
     assert [model['defaultReasoningEffort'] for model in models] == [
-        'low',
-        'none',
-        'medium',
+        entry['default_reasoning_level'] or 'none' for entry in entries
     ]
 
 
 @pytest.mark.parametrize('model', COMPANY_MODELS)
-def test_installed_codex_tool_loop(tmp_path, model, request, mcp_config='', mcp_tool_suffix=None):
+def test_installed_codex_tool_loop(tmp_path, model, request, mcp_config='', mcp_tool_suffix=None, legacy_catalog=False):
     executable = shutil.which('codex')
     if not executable:
         pytest.skip('Codex CLI is not installed; run this qualification in the CLI acceptance environment.')
@@ -388,6 +383,10 @@ def test_installed_codex_tool_loop(tmp_path, model, request, mcp_config='', mcp_
     assert server.started
     home = tmp_path / 'codex-home'
     home.mkdir()
+    local_catalog = catalog
+    if legacy_catalog:
+        local_catalog = home / 'models.json'
+        local_catalog.write_text(json.dumps(candidate(COMPANY_MODELS[:3], 32768)))
     helper = home / 'credential-helper.py'
     helper.write_text('print(' + repr(ready['key']) + ')\n')
     helper.chmod(0o600)
@@ -397,7 +396,7 @@ def test_installed_codex_tool_loop(tmp_path, model, request, mcp_config='', mcp_
                 'model = ' + json.dumps(COMPANY_MODELS[0]),
                 'model_provider = "company_ai"',
                 'web_search = "disabled"',
-                'model_catalog_json = ' + json.dumps(str(catalog)),
+                'model_catalog_json = ' + json.dumps(str(local_catalog)),
                 'approval_policy = "never"',
                 'sandbox_mode = "workspace-write"',
                 '[features]',
@@ -452,3 +451,7 @@ def test_installed_codex_tool_loop(tmp_path, model, request, mcp_config='', mcp_
         assert chunks_sent.count('response.completed') >= 2
     finally:
         stop_server()
+
+
+def test_legacy_codex_explicit_new_model_tool_loop(tmp_path, request):
+    test_installed_codex_tool_loop(tmp_path, 'gemini-4-neon', request, legacy_catalog=True)

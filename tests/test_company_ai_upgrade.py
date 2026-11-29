@@ -53,6 +53,30 @@ def test_installer_route_clones_existing_download_provenance_and_is_idempotent()
     assert upgrade.installer_route(updated) == updated
 
 
+def test_antigravity_release_requires_verified_installer_before_switching(tmp_path):
+    windows = tmp_path / 'examples/company_ai_access/windows'
+    windows.mkdir(parents=True)
+    manifest = {'signed': True}
+    assert not upgrade.has_antigravity_installer(tmp_path, manifest)
+    names = ['Setup-CompanyAI.ps1', 'Get-CompanyAIKey.ps1', 'Start-CompanyCodex.ps1', 'Start-CompanyAntigravity.ps1']
+    for name in names:
+        (windows / name).touch()
+    with pytest.raises(RuntimeError, match='signed scripts and installer'):
+        upgrade.has_antigravity_installer(tmp_path, manifest)
+    (windows / 'changdar-ai-setup.exe').touch()
+    verification = tmp_path / 'docs/company-ai-internal-signing/linux-verification.json'
+    verification.parent.mkdir(parents=True)
+    verified = {name: {'exit_code': 0} for name in names}
+    verification.write_text(json.dumps(verified))
+    with pytest.raises(RuntimeError, match='changdar-ai-setup.exe'):
+        upgrade.has_antigravity_installer(tmp_path, manifest)
+    verified['changdar-ai-setup.exe'] = {'exit_code': 0}
+    verification.write_text(json.dumps(verified))
+    assert upgrade.has_antigravity_installer(tmp_path, manifest)
+    with pytest.raises(RuntimeError, match='signed scripts and installer'):
+        upgrade.has_antigravity_installer(tmp_path, {'signed': False})
+
+
 def make_archive(path, entries, version='1.1.3'):
     manifest = {
         'version': version, 'portal': 'https://changdar-server.mooo.com',

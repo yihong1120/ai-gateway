@@ -11,11 +11,12 @@ foreach ($function in $ast.FindAll({param($node) $node -is [Management.Automatio
 $fileSnapshots = [ordered]@{}
 $codexEnvironmentSnapshots = [ordered]@{}
 $origin = 'https://ai-dev.changdar-server.mooo.com'
+$catalog = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../examples/company_ai_access/codex-models.example.json') -Raw | ConvertFrom-Json
 $policy = [PSCustomObject]@{
-    models = @('gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-argon')
+    models = @($catalog.models | ForEach-Object { $_.slug })
     default_model = 'gemini-3.8-flash'; release = '1.2.3'
     base_url = $origin + '/company-ai/v1'
-    catalog = @{ models = @(@{ slug = 'gemini-3.8-flash' }, @{ slug = 'gemini-3.5-flash-lite' }, @{ slug = 'gemini-4-argon' }) }
+    catalog = $catalog
 }
 Assert-CodexPolicy $policy $origin
 Assert-CompanyCodexAvailability ([PSCustomObject]@{ codex_enabled = $true })
@@ -29,8 +30,12 @@ $script:bootstrapResponse = [PSCustomObject]@{ allowed = $true; codex_enabled = 
 $script:policyRequestFailure = $null
 function Invoke-RestMethod {
     param([string]$Uri, $Headers, [int]$TimeoutSec, [int]$MaximumRedirection)
-    if ($Uri -eq ($origin + '/company-ai/v1/codex/install-policy')) { return $script:bootstrapResponse }
+    if ($Uri -eq ($origin + '/company-ai/v1/codex/install-policy')) {
+        if ($Headers -and $Headers.ContainsKey('X-Company-AI-Catalog-Version')) { throw 'Unexpected catalog version on bootstrap' }
+        return $script:bootstrapResponse
+    }
     if ($Uri -ne ($origin + '/company-ai/v1/codex/config')) { throw 'Wrong company Codex endpoint.' }
+    if ($Headers['X-Company-AI-Catalog-Version'] -cne '2') { throw 'Versioned catalog was not requested' }
     if ($script:policyRequestFailure) { throw $script:policyRequestFailure }
     return $script:policyResponse
 }
@@ -47,7 +52,9 @@ foreach ($bad in @(
     if (-not $rejected) { throw 'Invalid bootstrap capability was accepted.' }
 }
 $script:bootstrapResponse = [PSCustomObject]@{ allowed = $true; codex_enabled = $true; codex_release = '1.2.3' }
-if ((Get-CompanyCodexPolicy $origin @{}).release -ne $policy.release) { throw 'Valid Codex policy was not returned.' }
+$authHeaders = @{Authorization = 'Bearer synthetic'}
+if ((Get-CompanyCodexPolicy $origin $authHeaders).release -ne $policy.release) { throw 'Valid Codex policy was not returned.' }
+if ($authHeaders.Count -ne 1 -or $authHeaders.Authorization -ne 'Bearer synthetic') { throw 'Codex policy changed caller headers' }
 foreach ($case in @(
     @{status = 503; code = 'ai_access_codex_not_enabled'; expected = 'AI_ACCESS_CODEX_RELEASE'},
     @{status = 403; code = 'ai_access_codex_enrollment_required'; expected = 'approved without Codex'},
@@ -80,7 +87,7 @@ if ($config.Contains('env_key') -or $config.Contains('experimental_bearer_token'
 if ($config.IndexOf('model_catalog_json') -gt $config.IndexOf('[model_providers')) { throw 'Catalog key is nested in a provider table.' }
 if (-not $config.Contains('model = "gemini-3.8-flash"')) { throw 'Codex default model differs from the company default.' }
 $reordered = $policy | ConvertTo-Json -Depth 10 | ConvertFrom-Json
-$reordered.catalog.models = @($reordered.catalog.models[2], $reordered.catalog.models[1], $reordered.catalog.models[0])
+[Array]::Reverse($reordered.catalog.models)
 $orderRejected = $false
 try { Assert-CodexPolicy $reordered $origin } catch { $orderRejected = $true }
 if (-not $orderRejected) { throw 'A reordered Codex catalog was accepted.' }
@@ -127,7 +134,9 @@ try {
     $shellExecutable = (Get-Process -Id $PID).Path
     $fakeCodex = Join-Path $temporary 'fake-codex.ps1'
     Write-Atomic $fakeCodex 'if ($args -contains "--version") { Write-Output "codex-cli 1.2.3"; exit 0 }; $forward=@($args | Select-Object -Skip 8); & (Get-Process -Id $PID).Path @forward; exit $LASTEXITCODE'
-    Write-Atomic (Join-Path $temporary 'codex-install.json') (@{ executable = $fakeCodex; release = '1.2.3' } | ConvertTo-Json)
+    Write-Atomic (Join-Path $temporary 'codex-install.json') (@{
+        executable = $fakeCodex; release = '1.2.3'; models = $policy.models; default_model = $policy.default_model
+    } | ConvertTo-Json)
     $managedHome = Join-Path $temporary 'codex'
     [IO.Directory]::CreateDirectory($managedHome) | Out-Null
     Write-Atomic (Join-Path $managedHome 'config.toml') 'model = "gemini-3.8-flash"'

@@ -62,7 +62,7 @@ if (-not (Test-Path -LiteralPath $parent -PathType Container)) { throw 'Output p
 if ((Get-Item -LiteralPath $parent).Attributes -band [IO.FileAttributes]::ReparsePoint) {
     throw 'Output parent must not be a link.'
 }
-$files = @('Setup-CompanyAI.ps1', 'Get-CompanyAIKey.ps1', 'Start-CompanyCodex.ps1')
+$files = @('Setup-CompanyAI.ps1', 'Get-CompanyAIKey.ps1', 'Start-CompanyCodex.ps1', 'Start-CompanyAntigravity.ps1')
 foreach ($name in $files) {
     $path = Join-Path $source $name
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw ('Source file missing: ' + $name) }
@@ -115,7 +115,7 @@ try {
     [IO.Directory]::Move($staging, $output)
     Write-Host ('Verified signed release ready: ' + $output)
     Write-Host ('Publisher: ' + $certificate.Subject)
-    Write-Host 'Deploy all three PS1 files from this release together, preserving their exact bytes.'
+    Write-Host 'Deploy all signed PS1 files from this release together, preserving their exact bytes.'
     Write-Host 'No certificate trust settings or execution policies were changed.'
 } finally {
     if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }

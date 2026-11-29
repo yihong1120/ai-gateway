@@ -14,6 +14,9 @@ import examples.shared.runtime.installation as _installation_imports
 from .bridge import BridgeClient
 from .bridge import BridgeSettings
 from examples.company_ai_access.errors import error
+from examples.company_ai_access.protocols.chat import ANTIGRAVITY_BASE_PATH
+from examples.company_ai_access.protocols.chat import attribution_headers
+from examples.company_ai_access.protocols.chat import CHAT_COMPLETION_PATHS
 from examples.company_ai_access.routers.assets import assets_router
 from examples.company_ai_access.services.inference import stream_response
 from examples.shared.runtime.modules import ModuleReference
@@ -43,6 +46,7 @@ def install_webui(app):
                 '/api/company-ai/device/poll',
                 '/api/company-ai/device/ack',
             }
+            telemetry = request.url.path.startswith(ANTIGRAVITY_BASE_PATH + '/v1beta:')
             inference = request.url.path.startswith('/company-ai/v1/')
             if not native and not inference:
                 # Use the host's normal session, including revocation checks. The
@@ -73,12 +77,14 @@ def install_webui(app):
                 for name in ('authorization', 'x-api-key'):
                     if name in request.headers:
                         headers[name] = request.headers[name]
+            if request.url.path in CHAT_COMPLETION_PATHS:
+                headers.update(attribution_headers(request.headers))
             body = None
             if request.method == 'POST':
                 body = await _dependencies_imports.limited_json(
                     request,
                     8 * 1024 * 1024 if inference else 16000,
-                    allow_empty=not inference,
+                    allow_empty=not inference or telemetry,
                 )
             if inference:
                 # Claude Code's beta SDK appends this fixed hint. Validate it at
@@ -93,7 +99,9 @@ def install_webui(app):
                 upstream, {'Retry-After': upstream.headers['retry-after']} if 'retry-after' in upstream.headers else {},
             )
 
-        routes = [*router.routes, *assets_router().routes]
+        # The fixed Antigravity launcher path lives under the native API prefix.
+        # Serve this local file before matching the general /v1/ bridge.
+        routes = [*assets_router().routes, *router.routes]
         app.router.routes[0:0] = routes
         original = app.router.lifespan_context
 

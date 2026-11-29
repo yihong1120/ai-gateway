@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from examples.company_ai_access.errors import error
+from examples.company_ai_access.protocols.chat import CHAT_COMPLETION_PATHS
 
 
 @dataclass(frozen=True)
@@ -62,10 +63,11 @@ class BridgeClient:
             raise error(400, 'ai_access_path_not_allowed')
         headers = {name: value for name, value in headers.items() if name.lower() != 'x-company-ai-bridge'}
         headers['X-Company-AI-Bridge'] = self.settings.key
+        timeout = httpx.Timeout(3600, connect=5) if path in CHAT_COMPLETION_PATHS else self.timeout
         try:
             return await self.client.send(
                 self.client.build_request(
-                    method, self.settings.url + path, headers=headers, json=body, timeout=self.timeout,
+                    method, self.settings.url + path, headers=headers, json=body, timeout=timeout,
                 ), stream=True,
             )
         except httpx.HTTPError:

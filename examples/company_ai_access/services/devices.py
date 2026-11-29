@@ -43,6 +43,7 @@ class Service:
             'inference_base_url': self.settings.origin + '/company-ai',
             'models': list(self.settings.models),
             'default_model': self.settings.models[0],
+            'antigravity_enabled': True,
             'codex_enabled': bool(self.settings.codex_models),
             'codex_models': list(self.settings.codex_models),
             'codex_release': self.settings.codex_release or None,
@@ -113,6 +114,7 @@ class Service:
             + identifier
             + '&user_code='
             + code,
+            'antigravity_enabled': True,
             'codex_enabled': bool(self.settings.codex_models),
         }
 
@@ -230,6 +232,7 @@ class Service:
             raw = self.repository.open(device['key_box'])
             if device['status'] == 'provisioning':
                 await self.litellm.ensure_key(device, raw)
+                device['antigravity_models'] = list(self.settings.all_models)
                 device['status'] = 'active'
             if row['status'] != 'delivered':
                 row.update(
@@ -348,16 +351,32 @@ class Service:
             for row in (await self.repository.list('device', subject))
         ]
 
+    async def _verified_device(self, raw):
+        device = await self.repository.by_key(raw)
+        failure = device_state.key_error(device, self.now())
+        if failure:
+            raise error(401, failure)
+        await self._member(device['subject'])
+        return device
+
     async def authorize(self, raw):
         async with self.lock:
-            device = await self.repository.by_key(raw)
-            failure = device_state.key_error(device, self.now())
-            if failure:
-                raise error(401, failure)
-            await self._member(device['subject'])
+            device = await self._verified_device(raw)
             device['last_seen_at'] = self.now()
             await self.repository.put('device', device)
             return device
+
+    async def authorize_antigravity(self, raw, *, refresh_models=False):
+        device = await self.authorize(raw)
+        if refresh_models or 'antigravity_models' not in device:
+            # The route addition is idempotent and never unblocks or renews a key.
+            # A slow LiteLLM management call must not delay revocation or other staff.
+            models = await self.litellm.antigravity_models(device, raw)
+            async with self.lock:
+                device = await self._verified_device(raw)
+                device['antigravity_models'] = models
+                await self.repository.put('device', device)
+        return device
 
     async def maintain(self):
         results = {'renewed': 0, 'denied': 0, 'unavailable': 0}

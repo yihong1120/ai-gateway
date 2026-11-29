@@ -15,8 +15,8 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives import serialization
 
-SCRIPTS = ('Setup-CompanyAI.ps1', 'Get-CompanyAIKey.ps1', 'Start-CompanyCodex.ps1')
-PUBLIC_FILES = {*SCRIPTS, 'release.json', 'Publisher.cer', 'RootCA.cer'}
+LEGACY_SCRIPTS = frozenset({'Setup-CompanyAI.ps1', 'Get-CompanyAIKey.ps1', 'Start-CompanyCodex.ps1'})
+SCRIPTS = LEGACY_SCRIPTS | {'Start-CompanyAntigravity.ps1'}
 ORIGIN = 'https://changdar-server.mooo.com'
 
 
@@ -24,12 +24,21 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def read_zip(path, expected, *, public=False):
+def reviewed_scripts(source):
+    directory = Path('examples/company_ai_access/windows')
+    scripts = {Path(n).name for n in source if Path(n).parent == directory and Path(n).suffix.lower() == '.ps1'}
+    if scripts != SCRIPTS and scripts != LEGACY_SCRIPTS:
+        raise ValueError('Unrecognized reviewed Windows script set.')
+    return scripts
+
+
+def read_zip(path, expected, *, public=False, scripts=SCRIPTS):
     if sha(path.read_bytes()) != expected.lower():
         raise ValueError('Archive checksum does not match its independently recorded value.')
     with zipfile.ZipFile(path) as archive:
         names = archive.namelist()
-        if len(names) != len(set(names)) or (public and set(names) != PUBLIC_FILES):
+        public_files = scripts | {'release.json', 'Publisher.cer', 'RootCA.cer'}
+        if len(names) != len(set(names)) or (public and set(names) != public_files):
             raise ValueError('Duplicate or unexpected archive entries.')
         if sum(e.file_size for e in archive.infolist()) > 8 * 1024 * 1024:
             raise ValueError('Archive expands beyond the release limit.')
@@ -105,7 +114,8 @@ def build(args):
         data = source[entry['name']]
         if len(data) != entry['bytes'] or sha(data) != entry['sha256']:
             raise ValueError('Reviewed source manifest differs.')
-    signed = read_zip(args.signed, args.signed_sha256, public=True)
+    scripts = reviewed_scripts(source)
+    signed = read_zip(args.signed, args.signed_sha256, public=True, scripts=scripts)
     manifest = json.loads(signed['release.json'])
     root = x509.load_der_x509_certificate(signed['RootCA.cer'])
     publisher = x509.load_der_x509_certificate(signed['Publisher.cer'])
@@ -115,7 +125,7 @@ def build(args):
         manifest['root_sha256'].lower() != args.root_sha256.lower() or
         manifest['signer_thumbprint'].lower() != publisher.fingerprint(hashes.SHA1()).hex() or
         manifest['version'] != args.windows_version or
-        len(manifest['files']) != 3 or {e['name'] for e in manifest['files']} != set(SCRIPTS)
+        len(manifest['files']) != len(scripts) or {e['name'] for e in manifest['files']} != scripts
     ):
         raise ValueError('Signed publisher, anchor or release identity differs.')
     verification = {}
@@ -176,7 +186,7 @@ def build(args):
         source[provenance + name] = signed[name]
     source[provenance + 'linux-verification.json'] = (json.dumps(verification, indent=2) + '\n').encode()
     source['README-release.txt'] = (
-        b'Company AI signed source release. All three Windows scripts were signed and\n'
+        b'Company AI signed source release. All Windows scripts were signed and\n'
         b'timestamped on the dedicated Windows VM and independently verified on Linux.\n'
         b'IT must provision the pinned internal root and publisher through its existing\n'
         b'endpoint management process. Preserve signed bytes, encoding and line endings.\n'

@@ -23,7 +23,7 @@ function Invoke-Helper([string]$Path) {
     } finally { $process.Dispose() }
 }
 try {
-    foreach ($name in @('Setup-CompanyAI.ps1', 'Get-CompanyAIKey.ps1', 'Start-CompanyCodex.ps1')) {
+    foreach ($name in @('Setup-CompanyAI.ps1', 'Get-CompanyAIKey.ps1', 'Start-CompanyCodex.ps1', 'Start-CompanyAntigravity.ps1')) {
         $tokens = $null; $errors = $null
         $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $source $name), [ref]$tokens, [ref]$errors)
         if ($errors.Count) { throw ('PowerShell syntax failed: ' + $name) }
@@ -36,6 +36,7 @@ try {
     & (Join-Path $PSScriptRoot 'Test-CompanyAIPath.ps1') -Source (Join-Path $source 'Setup-CompanyAI.ps1')
     & (Join-Path $PSScriptRoot 'Test-CompanyAIModels.ps1') -Source (Join-Path $source 'Setup-CompanyAI.ps1')
     & (Join-Path $PSScriptRoot 'Test-CompanyAIInstall.ps1') -Source (Join-Path $source 'Setup-CompanyAI.ps1')
+    & (Join-Path $PSScriptRoot 'Test-CompanyAntigravity.ps1')
     & (Join-Path $PSScriptRoot 'Test-CompanyAICodex.ps1') -Source (Join-Path $source 'Setup-CompanyAI.ps1')
     & (Join-Path $PSScriptRoot 'Test-CompanyAICodexDownload.ps1') -Source (Join-Path $source 'Setup-CompanyAI.ps1')
     Protect-Directory $temporary

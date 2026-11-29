@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse
 from fastapi.responses import Response
 
 from examples.company_ai_access.errors import error
+from examples.company_ai_access.routers.dependencies import validate_inference_query
 
 
 def assets_router(*, browser_api_prefix='/api/company-ai', login_path='/auth'):
@@ -56,6 +57,7 @@ def assets_router(*, browser_api_prefix='/api/company-ai', login_path='/auth'):
             'Setup-CompanyAI.ps1',
             'Get-CompanyAIKey.ps1',
             'Start-CompanyCodex.ps1',
+            'Start-CompanyAntigravity.ps1',
             'changdar-ai-setup.exe',
         }:
             raise HTTPException(404)
@@ -71,6 +73,11 @@ def assets_router(*, browser_api_prefix='/api/company-ai', login_path='/auth'):
                 'X-Content-Type-Options': 'nosniff',
             },
         )
+
+    @router.get('/company-ai/v1/antigravity/Start-CompanyAntigravity.ps1', include_in_schema=False)
+    async def antigravity_launcher(request: Request):
+        validate_inference_query(request)
+        return await download('Start-CompanyAntigravity.ps1')
 
     @router.get('/company-ai/setup', include_in_schema=False)
     async def setup(request: Request):
