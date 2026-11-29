@@ -26,6 +26,8 @@ from company_agent.api.identity import router as identity_router
 from company_agent.api.lifespan import ServiceLifespan
 from company_agent.api.service import configured_service
 from company_agent.api.service import service
+from company_agent.api.visionnaire import router as visionnaire_router
+from company_agent.api.web_sources import web_source_previews
 from company_agent.runtime.models import close_model
 from company_agent.services.files.nas import endpoint
 from company_agent.services.files.nas import NASVault
@@ -36,6 +38,7 @@ from examples.shared.runtime.jobs import JobServiceMiddleware
 
 router = APIRouter(route_class=PrivateRoute)
 router.include_router(identity_router)
+router.include_router(visionnaire_router)
 
 
 @router.get('/agents')
@@ -186,6 +189,14 @@ async def nas_test(request: Request, user=Depends(active)):
 @router.get('/agents/jobs/{key}')
 async def job(key: str, user=Depends(active)):
     return await asyncio.to_thread(service().result, user.id, key)
+
+
+@router.get('/agents/jobs/{key}/web-sources')
+async def job_web_sources(key: str, user=Depends(active)):
+    sources = await asyncio.to_thread(web_source_previews, service().queue.store, user.id, key)
+    if sources is None:
+        raise HTTPException(404, '工作不存在或沒有權限。')
+    return {'sources': sources}
 
 
 @router.get('/agents/artifacts/{key}')

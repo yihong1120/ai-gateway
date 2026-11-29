@@ -58,15 +58,14 @@ async def publish_job(queue, row, io, result_reader=None):
                 'content': [{'type': 'output_text', 'text': content}],
             },
         ]
+        fields = {'content': content, 'output': output, 'done': done, 'company_agent_job_id': row['id']}
+        if (getattr(chat, 'meta', None) or {}).get('visionnaire_company_agent') is True:
+            # The embedded client opens files through its own authenticated BFF.
+            fields['visionnaire_content'] = result.get('answer') or progress_text(result['progress'])
         saved = await Chats.upsert_message_to_chat_by_id_and_message_id(
             row['chat'],
             message_id,
-            {
-                'content': content,
-                'output': output,
-                'done': done,
-                'company_agent_job_id': row['id'],
-            },
+            fields,
         )
         if saved is None:
             raise RuntimeError('Company Agent chat result could not be saved')

@@ -5,8 +5,9 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+Environment=DATA_DIR=%h/.local/share/openwebui/data
 WorkingDirectory=/home/changdar/Documents/ai-gateway
-ExecStart=/home/changdar/.conda/envs/webui_env/bin/python -m examples.deployment.cli exec webui -- /home/changdar/.conda/envs/webui_env/bin/python -m examples.openwebui.serve
+ExecStart=%h/.local/share/workstation-uv/envs/webui/bin/python -m examples.deployment.cli exec webui -- %h/.local/share/workstation-uv/envs/webui/bin/python -m examples.openwebui.serve
 Restart=on-failure
 RestartSec=5
 

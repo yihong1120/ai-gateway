@@ -1,5 +1,5 @@
 /* Latest status first; native history expands below it on demand. */
-[data-company-status-history] > .company-status-toggle {
+[data-company-status-history] .company-status-label {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -7,11 +7,11 @@
   text-align: start;
   border-radius: 0.375rem;
 }
-[data-company-status-history] > .company-status-toggle > div {
+[data-company-status-history] .company-status-label > div {
   flex: 1;
   min-width: 0;
 }
-[data-company-status-history] > .company-status-toggle::after {
+[data-company-status-history] .company-status-label::after {
   content: '';
   width: 0.4rem;
   height: 0.4rem;
@@ -23,23 +23,23 @@
   transform: rotate(45deg);
   transition: transform 150ms ease;
 }
-[data-company-status-history] > .company-status-toggle[aria-expanded='true']::after {
+[data-company-status-expanded='true'] .company-status-label::after {
   transform: rotate(225deg);
 }
-[data-company-status-completed='true'] > .company-status-toggle .status-description {
+[data-company-status-completed='true'] .company-status-label .status-description {
   display: none;
 }
-[data-company-status-completed='true'] > .company-status-toggle::before {
+[data-company-status-completed='true'] .company-status-label::before {
   content: '處理過程';
   font-size: 0.8125rem;
   opacity: 0.65;
 }
-[data-company-status-history] > .company-status-toggle[aria-expanded='true'] .line-clamp-1 {
+[data-company-status-expanded='true'] .company-status-label .line-clamp-1 {
   display: block;
   -webkit-line-clamp: unset;
   overflow: visible;
 }
-[data-company-status-history] > .company-status-toggle:focus-visible {
+[data-company-status-history] .company-status-toggle:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;
 }
@@ -56,5 +56,5 @@
   opacity: 0.6;
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-company-status-history] > .company-status-toggle::after { transition: none; }
+  [data-company-status-history] .company-status-label::after { transition: none; }
 }

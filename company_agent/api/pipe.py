@@ -76,20 +76,25 @@ def markdown(result):
 async def run_pipe(body, user, metadata, emitter=None, task=None):
     if task:
         return '公司工作助理'  # No title/tag/query task can enqueue or bill.
-    Chats = _webui_chats.attribute('Chats')
-
     verified = await verified_user((user or {}).get('id'))
     chat_id = (metadata or {}).get('chat_id')
     message_id = (metadata or {}).get('message_id')
     if not chat_id or not message_id:
         raise ValueError('請在已儲存的聊天室使用公司工作助理。')
+    svc = service()
+    key = await submit_saved_turn(svc, verified, chat_id, message_id, metadata.get('user_message_id'))
+    return await wait_for_result(svc, verified['id'], key, emitter)
+
+
+async def submit_saved_turn(svc, verified, chat_id, message_id, user_message_id):
+    """Submit an owned, persisted branch through the same billing boundary for both clients."""
+    Chats = _webui_chats.attribute('Chats')
     chat = await Chats.get_chat_by_id_and_user_id(chat_id, verified['id'])
     if not chat:
         raise ValueError('聊天室不存在或沒有權限。')
     instruction, ids, user_message = current_turn(
-        chat.chat, metadata.get('user_message_id'), message_id,
+        chat.chat, user_message_id, message_id,
     )
-    svc = service()
     # Validate OIDC + connection without making a paid request.
     model = svc.model_factory(verified)
     subject = model.subject
@@ -107,9 +112,8 @@ async def run_pipe(body, user, metadata, emitter=None, task=None):
                 ).fetchall()
             ]
     references = await svc._io(owned_references)
-    key = await svc._io(
+    return await svc._io(
         svc.queue.submit,
         verified['id'], subject, chat_id, message_id, instruction, inputs, references, history,
         allow_pending_references=True,
     )
-    return await wait_for_result(svc, verified['id'], key, emitter)

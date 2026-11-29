@@ -15,8 +15,10 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import httpx
+from asyncpg.exceptions import InvalidAuthorizationSpecificationError
 from fastapi.testclient import TestClient
 from jwt.exceptions import InvalidTokenError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from examples.ai_usage.app import app
 from examples.ai_usage.deps import get_litellm_http_client
@@ -269,6 +271,21 @@ class AdminUsageApiTests(TestCase):
             self.assertEqual(self.upstream_requests[-1].url.params['end_date'], self.today + ' 16:00:00')
         finally:
             app.state.settings = settings
+
+    def test_directory_connection_failure_returns_retryable_error(self) -> None:
+        # SQLAlchemy 2.0 can propagate the raw asyncpg error on HBA rejection.
+        failures = (
+            InvalidAuthorizationSpecificationError('private database'),
+            ConnectionRefusedError('private host'),
+        )
+        for failure in failures:
+            with self.subTest(error=type(failure).__name__), patch.object(
+                AsyncSession, 'connection', side_effect=failure,
+            ):
+                response = self.get('capabilities')
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(response.json()['detail'], {'code': 'ai_usage_directory_unavailable'})
+        self.assertEqual(self.upstream_requests, [])
 
     def test_directory_failure_is_safe_and_personal_api_still_works(self) -> None:
         with sqlite3.connect(self.db_path) as db:

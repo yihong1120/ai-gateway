@@ -11,10 +11,12 @@
   const text = node => (node?.textContent || '').replace(/\s+/g, ' ').trim();
   const plain = node => !node.querySelector('a, button, img, [role="button"]');
 
-  function enhance(panel, button, completed) {
+  function enhance(panel, {button, current}, completed) {
     panel.dataset.companyStatusHistory = '';
     panel.dataset.companyStatusCompleted = String(completed);
     button.classList.add('company-status-toggle');
+    const label = button.contains(current) ? button : current.parentElement;
+    label.classList.add('company-status-label');
     const first = !initialized.has(button);
     const finishing = completed && completionState.get(button) !== true;
     if (first) {
@@ -25,14 +27,14 @@
     if ((first || finishing) && button.getAttribute('aria-expanded') === 'true') button.click();
     completionState.set(button, completed);
     const expanded = button.getAttribute('aria-expanded') === 'true';
+    panel.dataset.companyStatusExpanded = String(expanded);
     button.title = expanded ? '收合處理過程' : '點擊展開處理過程';
     button.setAttribute('aria-label', completed ? (expanded ? '收合處理過程' : '展開處理過程') : nativeLabels.get(button));
-    const current = button.querySelector('.status-description');
-    current?.setAttribute('aria-live', 'polite');
-    current?.setAttribute('aria-atomic', 'true');
+    current.setAttribute('aria-live', 'polite');
+    current.setAttribute('aria-atomic', 'true');
 
     const history = [...panel.querySelectorAll('.status-description')]
-      .filter(node => !button.contains(node))
+      .filter(node => node !== current)
       .map(node => ({node, row: node.parentElement, value: text(node)}));
     let previous = null;
     for (const item of history) {
@@ -57,30 +59,34 @@
   function refresh(message) {
     if (!message.isConnected) return;
     const panels = new Map();
-    for (const status of message.querySelectorAll('.status-description')) {
-      const button = status.closest('button[aria-expanded]');
-      if (button && !button.closest('#response-content-container') && message.contains(button) &&
-          button.parentElement.classList.contains('flex-col')) {
-        panels.set(button.parentElement, button);
+    for (const current of message.querySelectorAll('.status-description')) {
+      if (current.closest('#response-content-container')) continue;
+      const nestedButton = current.closest('button[aria-expanded]');
+      // Newer WebUI builds place an overlay button beside the status label.
+      const nativeLabel = current.parentElement;
+      const header = nativeLabel.classList.contains('pointer-events-none') ? nativeLabel.parentElement : null;
+      const button = nestedButton || header?.querySelector(':scope > button[aria-expanded]');
+      const panel = nestedButton ? nestedButton.parentElement : header?.parentElement;
+      if (button && panel?.classList.contains('flex-col') && message.contains(panel)) {
+        panels.set(panel, {button, current});
       }
     }
     const ownedJob = message.querySelector('a[href^="/agents?job="]');
-    const current = [...panels.values()].map(button => button.querySelector('.status-description'));
+    const current = [...panels.values()].map(entry => entry.current);
     const completed = Boolean(ownedJob && current.length &&
       current.every(status => !status.querySelector('.shimmer')) &&
       text(message.querySelector('#response-content-container')));
-    for (const [panel, button] of panels) enhance(panel, button, completed);
+    for (const [panel, entry] of panels) enhance(panel, entry, completed);
 
     // Old receipts contain the same pending status in both the native header and body.
     // Keep the work/cancel link, and reveal normal answer paragraphs after completion.
     for (const paragraph of message.querySelectorAll('[data-company-redundant-status]')) {
       delete paragraph.dataset.companyRedundantStatus;
     }
-    if (!message.querySelector('a[href^="/agents?job="]')) return;
-    const latest = [...panels.values()]
-      .map(button => button.querySelector('.status-description'))
-      .filter(status => status.querySelector('.shimmer'));
-    const paragraphs = [...message.querySelectorAll('#response-content-container p')];
+    const paragraphs = ownedJob ? [...message.querySelectorAll('#response-content-container p')] : [];
+    window.companyWebSources?.refresh(message, paragraphs);
+    if (!ownedJob) return;
+    const latest = current.filter(status => status.querySelector('.shimmer'));
     // The terminal outcome is available in the process history; hide its entire
     // redundant body heading while keeping the result details and links.
     const result = paragraphs[0];
@@ -97,7 +103,12 @@
         const links = paragraph.querySelectorAll('a');
         if (links.length !== 1 || text(paragraph) !== text(links[0]) ||
             (index > footer && !/^下載檔案\s+\d+$/.test(text(links[0])))) break;
-        paragraph.dataset.companyRedundantStatus = '';
+        // Older replies sometimes contain their only downloads in this footer.
+        if (index === footer || paragraphs.slice(0, footer).some(p =>
+          [...p.querySelectorAll('a')].some(a => a.href === links[0].href)) ||
+          [...message.querySelectorAll('#response-content-container li a')].some(a => a.href === links[0].href)) {
+          paragraph.dataset.companyRedundantStatus = '';
+        }
       }
     }
     const receipt = latest.length > 0 && paragraphs.length === 2 &&

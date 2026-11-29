@@ -6,6 +6,7 @@ from typing import Any
 from typing import cast
 
 import httpx
+from asyncpg import PostgresError
 from fastapi import HTTPException
 from fastapi import Request
 from fastapi import Security
@@ -72,12 +73,19 @@ async def get_admin_db(request: Request) -> AsyncGenerator[AsyncSession]:
         )
     try:
         async with factory() as session:
+            # Acquire here so connection-time asyncpg and socket errors have
+            # the same API response across SQLAlchemy dialect versions.
+            try:
+                await session.connection()
+            except (PostgresError, OSError) as exc:
+                raise _directory_unavailable() from exc
             yield session
     except SQLAlchemyError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail={'code': 'ai_usage_directory_unavailable'},
-        ) from exc
+        raise _directory_unavailable() from exc
+
+
+def _directory_unavailable() -> HTTPException:
+    return HTTPException(status_code=503, detail={'code': 'ai_usage_directory_unavailable'})
 
 
 def _authentication_error(code: str) -> HTTPException:

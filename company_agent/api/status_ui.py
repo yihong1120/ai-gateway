@@ -14,8 +14,8 @@ _webui_config = ModuleReference('open_webui.config')
 
 router = APIRouter()
 ASSETS = {
-    '/static/loader.js': ('status_history.js', 'application/javascript'),
-    '/static/custom.css': ('status_history.css', 'text/css'),
+    '/static/loader.js': (('web_sources.js', 'status_history.js'), 'application/javascript'),
+    '/static/custom.css': (('status_history.css', 'web_sources.css'), 'text/css'),
 }
 
 
@@ -24,13 +24,14 @@ ASSETS = {
 async def status_asset(request: Request):
     STATIC_DIR = _webui_config.attribute('STATIC_DIR')
 
-    name, media_type = ASSETS[request.url.path]
+    names, media_type = ASSETS[request.url.path]
     original = STATIC_DIR / request.url.path.rsplit('/', 1)[-1]
     upstream = original.read_bytes() if original.is_file() else b''
-    extension = files('company_agent.ui').joinpath(name).read_bytes()
+    assets = files('company_agent.ui')
     separator = b'\n;\n' if media_type == 'application/javascript' else b'\n'
     return Response(
-        upstream + separator + extension, media_type=media_type, headers={
+        separator.join([upstream, *(assets.joinpath(name).read_bytes() for name in names)]),
+        media_type=media_type, headers={
             'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
         },
     )

@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import asyncio
 from typing import Any
+from typing import TYPE_CHECKING
 
 import jwt
 from jwt.exceptions import InvalidTokenError
 
-from examples.identity.config import Settings
+if TYPE_CHECKING:
+    from examples.identity.config import Settings
 
 _ASYMMETRIC_OIDC_ALGORITHMS = frozenset(
     {

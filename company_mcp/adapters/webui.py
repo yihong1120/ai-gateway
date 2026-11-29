@@ -5,10 +5,8 @@ from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import HTTPException
-from sqlalchemy import select
 from starlette.routing import Route
 
-import examples.identity.adapters.webui as _webui_imports
 import examples.official_document_workflow.runtime as _runtime_imports
 from .analysis import execute
 from .backend import check_store
@@ -18,45 +16,19 @@ from company_mcp.authentication import AuthorizationUnavailable
 from company_mcp.authentication import Verifier
 from company_mcp.config import BACKEND_PATH
 from company_mcp.config import Configuration
+from examples.identity.adapters.webui_subject import active_user_for_subject
 from examples.shared.runtime.installation import install_once
 from examples.shared.runtime.modules import ModuleReference
 
 _mcp_browser = ModuleReference('company_mcp.browser')
-_webui_db = ModuleReference('open_webui.internal.db')
-_webui_users = ModuleReference('open_webui.models.users')
 
 
 async def webui_owner(subject):
-    # Resolve exactly one immutable OIDC sub. Never match email/name or take
-    # the host's first match if a damaged database contains duplicate mappings.
-    get_async_db_context = _webui_db.attribute('get_async_db_context')
-    User = _webui_users.attribute('User')
-
-    async with get_async_db_context() as db:
-        rows = (
-            await db.execute(
-                select(User.id).where(
-                    User.oauth['oidc']['sub'].as_string() == subject,
-                ).limit(2),
-            )
-        ).scalars().all()
-    owner = rows[0] if len(rows) == 1 else None
-    if owner is None:
-        return None
     try:
-        user = await _webui_imports.verified_user(owner)
-    except ValueError:
-        return None
-    except HTTPException as failure:
-        if failure.status_code in {401, 403}:
-            return None
+        user = await active_user_for_subject(subject)
+    except HTTPException:
         raise AuthorizationUnavailable('Company authorization is unavailable.') from None
-    if (
-        user.get('id') != owner or user.get('role') not in {'user', 'admin'}
-        or (user.get('oauth') or {}).get('oidc', {}).get('sub') != subject
-    ):
-        return None
-    return owner
+    return user['id'] if user else None
 
 
 class BackendResources:

@@ -35,11 +35,10 @@ def main():
             Path(open_webui.__file__).resolve().parent / 'data',
         )
     # Uvicorn loads the application after its environment has been configured.
-    uvicorn.run(
-        'examples.openwebui.app:create_app',
+    options = dict(
         factory=True,
         host='127.0.0.1',
-        port=8080,
+        port=int(os.getenv('WEBUI_PORT', '8080')),
         workers=1,
         forwarded_allow_ips='127.0.0.1',
         ws_per_message_deflate=os.getenv(
@@ -47,6 +46,13 @@ def main():
         ).lower()
         == 'true',
     )
+    private_port = os.getenv('COMPANY_AGENT_VISIONNAIRE_PORT')
+    if private_port:
+        from examples.openwebui.listeners import serve_on_both
+        factory = ModuleReference('examples.openwebui.app')
+        serve_on_both(lambda: factory.attribute('create_app')(), int(private_port), options)
+    else:
+        uvicorn.run('examples.openwebui.app:create_app', **options)
 
 
 if __name__ == '__main__':

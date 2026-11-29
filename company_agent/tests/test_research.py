@@ -13,6 +13,7 @@ from langchain_core.tools import BaseTool
 
 from company_agent.agents.research.tools import research_tools
 from company_agent.api.pipe import markdown
+from company_agent.api.web_sources import web_source_previews
 from company_agent.runtime.context import Context
 from company_agent.runtime.execution import DocumentAgent
 from company_agent.services.research import web as research
@@ -57,6 +58,68 @@ class ResearchTests(unittest.IsolatedAsyncioTestCase, Fixture):
     async def invoke(self, name='search_web', args=None, call_id='web-call'):
         tool = next(t for t in research_tools() if t.name == name)
         return await tool.coroutine(runtime=self.runtime(call_id), **(args or {'query': 'Tavily documentation'}))
+
+    def test_preview_projects_only_owned_published_sources_and_matching_receipts(self):
+        captured = '2026-11-21T08:00:00+00:00'
+        missing = 'https://example.com/missing'
+        escaped = 'https://example.com/a_(b)?q=%2F'
+        self.store.finish(
+            'alice', self.job, 'done', {
+                'web_sources': [
+                    {'url': URL, 'title': ROW['title'], 'kind': 'search_snippet', 'retrieved_at': captured},
+                    {'url': missing, 'kind': 'page_extract'},
+                    {'url': escaped, 'title': escaped, 'kind': 'page_extract'},
+                    {'url': 'http://127.0.0.1/private', 'kind': 'search_snippet'},
+                    {'url': 'javascript:alert(1)', 'kind': 'search_snippet'},
+                ],
+            },
+        )
+        owned_text = '第一段文字' * 100
+        fixtures = [
+            ('alice', self.job, 'snapshot', 'search_web', URL, owned_text, captured),
+            ('alice', self.job, 'newer', 'search_web', URL, 'later snippet', '2026-11-22T08:00:00+00:00'),
+            ('alice', self.job, 'escaped', 'fetch_url', escaped, 'actual text', captured),
+            ('alice', self.job, 'wrong-kind', 'search_web', missing, 'wrong tool', captured),
+            ('bob', self.job, 'wrong-owner', 'fetch_url', missing, 'other owner', captured),
+            ('alice', self.store.job('alice'), 'wrong-job', 'fetch_url', missing, 'other job', captured),
+            ('alice', self.job, 'other-graph-tool', 'eip_query', missing, 'private tool', captured),
+        ]
+        with self.store.db() as db:
+            db.execute(
+                """INSERT INTO web_jobs(id,owner,subject,chat,request_id,request_hash,status,payload,
+                     engine_job,progress,created)
+                   VALUES('queued-key','alice','subject','chat','request','hash','done','{}',%s,'done',0)""",
+                (self.job,),
+            )
+            for owner, job, call_id, name, url, content, retrieved_at in fixtures:
+                db.execute(
+                    'INSERT INTO tool_receipts VALUES(%s,%s,%s,%s,%s,%s)',
+                    (
+                        owner, job, call_id, name, 'hash', json.dumps({
+                            'results': [
+                                {'url': url, 'content': content, 'retrieved_at': retrieved_at},
+                            ],
+                        }),
+                    ),
+                )
+
+        self.assertIsNone(web_source_previews(self.store, 'bob', 'queued-key'))
+        self.assertIsNone(web_source_previews(self.store, 'alice', 'absent'))
+        self.assertEqual(
+            web_source_previews(self.store, 'alice', 'queued-key'), [
+                {
+                    'url': URL, 'title': ROW['title'], 'kind': 'search_snippet', 'retrieved_at': captured,
+                    'preview': owned_text[:360],
+                },
+                {'url': missing, 'title': 'example.com', 'kind': 'page_extract', 'retrieved_at': '', 'preview': ''},
+                {
+                    'url': 'https://example.com/a_%28b%29?q=%2F', 'title': 'example.com', 'kind': 'page_extract',
+                    'retrieved_at': '', 'preview': 'actual text',
+                },
+            ],
+        )
+        self.request.assert_not_awaited()
+        self.addresses.assert_not_awaited()
 
     async def test_real_graph_handoff_citations_and_typed_completion(self):
         def finish(messages):
